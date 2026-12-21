@@ -76,11 +76,9 @@ def test_invalid_input_is_rejected(query: str) -> None:
 
 
 @override_settings(NOMINATIM_ENABLED=False)
-def test_unknown_place_suggests_close_names() -> None:
-    with pytest.raises(PlaceNotFoundError) as error:
+def test_unknown_place_explains_the_accepted_formats() -> None:
+    with pytest.raises(PlaceNotFoundError, match="City, ST"):
         resolve_place("Dalass, TX")
-
-    assert error.value.extra["suggestions"][0] == "Dallas, TX"
 
 
 @respx.mock

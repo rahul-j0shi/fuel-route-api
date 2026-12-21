@@ -36,7 +36,7 @@ The property and random-input tests run hundreds of generated cases each; the co
 | `test_places_outside_the_usa_are_rejected` (3) | Toronto, and points in Canada and Mexico |
 | `test_alaska_and_hawaii_are_outside_station_coverage` (3) | No prices outside the 48 contiguous states |
 | `test_invalid_input_is_rejected` (4) | Empty, blank, too long, impossible coordinates |
-| `test_unknown_place_suggests_close_names` | "Dalass, TX" suggests "Dallas, TX" |
+| `test_unknown_place_explains_the_accepted_formats` | Unknown places get a clear 422 |
 | `test_street_address_falls_back_to_nominatim_once_then_uses_the_cache` | Addresses work; the geocoder is called once |
 | `test_state_at_returns_none_in_the_ocean` | Points outside every state are not in the USA |
 
