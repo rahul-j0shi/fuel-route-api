@@ -26,6 +26,8 @@ from routing.geocoding import ResolvedPlace, resolve_place
 from routing.selectors import get_station_table
 
 SAME_PLACE_MILES = 1.0
+# Bump when the cached RoutePlan changes shape or content, so old entries are never served.
+CACHE_FORMAT_VERSION = "v2"
 # Concurrent identical requests: one computes, the rest wait up to this long for its answer.
 SINGLE_FLIGHT_LOCK_S = 20
 SINGLE_FLIGHT_POLL_S = 0.02
@@ -183,7 +185,8 @@ def _compute_plan(
 
 def _cache_key(start: Place, finish: Place, dataset_version: str) -> str:
     text = f"{start.lat:.5f},{start.lon:.5f}|{finish.lat:.5f},{finish.lon:.5f}"
-    return f"route-plan:v1:{dataset_version}:{hashlib.sha256(text.encode()).hexdigest()}"
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    return f"route-plan:{CACHE_FORMAT_VERSION}:{dataset_version}:{digest}"
 
 
 def _check_not_same_place(start: Place, finish: Place) -> None:
