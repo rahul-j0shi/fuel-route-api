@@ -112,7 +112,7 @@ def resolve_place(query: str) -> ResolvedPlace:
     elif records := _place_index().by_name.get(normalize_place_name(text)):
         return ResolvedPlace(_pick_dominant_place(text, records), False)
 
-    return ResolvedPlace(_geocode(text), True)
+    return _geocode(text)
 
 
 def _resolve_city_in_state(text: str, city: str, state: str) -> ResolvedPlace:
@@ -120,7 +120,7 @@ def _resolve_city_in_state(text: str, city: str, state: str) -> ResolvedPlace:
     record = _place_index().by_name_and_state.get((normalize_place_name(city), state))
     if record is not None:
         return ResolvedPlace(record.place, False)
-    return ResolvedPlace(_geocode(text), True)
+    return _geocode(text)
 
 
 def _pick_dominant_place(text: str, records: list[_PlaceRecord]) -> Place:
@@ -149,14 +149,18 @@ def _place_from_coordinates(text: str, lat: float, lon: float) -> Place:
     return Place(name=f"{lat:.5f},{lon:.5f}", state=state, lat=lat, lon=lon)
 
 
-def _geocode(text: str) -> Place:
-    """Look the place up with Nominatim (cached). Only used when the offline lookup misses."""
+def _geocode(text: str) -> ResolvedPlace:
+    """Look the place up with Nominatim. Only used when the offline lookup misses.
+
+    Answers are cached, so `used_geocoder` is true only when Nominatim was really called.
+    """
     if not settings.NOMINATIM_ENABLED:
         raise PlaceNotFoundError(_not_found_message(text), suggestions=_suggestions(text))
 
     cache_key = "geocode:v1:" + hashlib.sha256(normalize_place_name(text).encode()).hexdigest()
     found = cache.get(cache_key)
-    if found is None:
+    called = found is None
+    if called:
         found = nominatim.geocode_address(text) or ()
         cache.set(cache_key, found, GEOCODE_CACHE_TTL_S)
     if not found:
@@ -169,7 +173,7 @@ def _geocode(text: str) -> Place:
             f"'{text}' is not in the USA. Start and finish must be in the USA."
         )
     _check_coverage(text, state)
-    return Place(name=display_name.split(",")[0], state=state, lat=lat, lon=lon)
+    return ResolvedPlace(Place(display_name.split(",")[0], state, lat, lon), used_geocoder=called)
 
 
 def _check_coverage(text: str, state: str) -> None:

@@ -42,6 +42,8 @@ US_STATES = {
     "VT", "VA", "WA", "WV", "WI", "WY",
 }  # fmt: skip
 FUZZY_MATCH_CUTOFF = 0.9
+# Big cities also get their common alternate names ("New York" for "New York City").
+ALTERNATE_NAME_MIN_POPULATION = 50_000
 # Price-file towns the gazetteer knows under another name (checked by hand).
 CITY_ALIASES = {
     ("Hot Springs National Park", "AR"): "Hot Springs",
@@ -61,6 +63,7 @@ class GazetteerPlace:
     lat: float
     lon: float
     population: int
+    alternate_names: tuple[str, ...] = ()
 
 
 class Command(BaseCommand):
@@ -100,13 +103,24 @@ def read_geonames_places(zip_path: Path) -> list[GazetteerPlace]:
             columns = line.decode("utf-8").rstrip("\n").split("\t")
             if columns[6] != "P" or columns[10] not in US_STATES:
                 continue
+            population = int(columns[14] or 0)
+            alternates = ()
+            if population >= ALTERNATE_NAME_MIN_POPULATION:
+                alternates = tuple(
+                    name
+                    for name in columns[3].split(",")
+                    if len(name) >= 3
+                    and name.replace(" ", "").replace("-", "").isascii()
+                    and name.replace(" ", "").replace("-", "").isalpha()
+                )
             places.append(
                 GazetteerPlace(
                     name=columns[1],
                     state=columns[10],
                     lat=float(columns[4]),
                     lon=float(columns[5]),
-                    population=int(columns[14] or 0),
+                    population=population,
+                    alternate_names=alternates,
                 )
             )
     return places
@@ -271,6 +285,14 @@ def write_places(path: Path, places: list[GazetteerPlace], stations: list[dict[s
             continue
         if key not in best or place.population > best[key].population:
             best[key] = place
+    # Alternate names of big cities, unless a real place already has that name in the state.
+    for place in sorted(places, key=lambda p: -p.population):
+        for alternate in place.alternate_names:
+            key = (normalize_place_name(alternate), place.state)
+            if key not in best:
+                best[key] = GazetteerPlace(
+                    alternate, place.state, place.lat, place.lon, place.population
+                )
     # Station towns that matched only by spacing or spelling: add them under the station's spelling.
     for station in stations:
         key = (normalize_place_name(station["city"]), station["state"])

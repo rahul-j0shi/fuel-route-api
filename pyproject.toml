@@ -51,3 +51,5 @@ DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 addopts = "-q -m 'not live'"
 markers = ["live: calls real external APIs (skipped by default)"]
+# WhiteNoise warns that STATIC_ROOT is missing until collectstatic runs (the Docker image runs it).
+filterwarnings = ["ignore:No directory at:UserWarning"]
