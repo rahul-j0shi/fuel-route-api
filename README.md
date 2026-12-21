@@ -70,17 +70,19 @@ Why the method matters (brief-style example: A at mile 400 $3.00, B at 450 $4.00
 
 ## Speed
 
-Measured through Docker (gunicorn, Postgres, Redis) against the free public OSRM server.
+> **Where the time goes on a new trip:** 95–99% is the one call to the free public OSRM server (run by volunteers in Germany, shared by everyone, no speed guarantee). It takes 0.3–2.8 s depending on distance and its load. Our own code takes 19–42 ms. Every response shows the split in `meta.timings_ms` (`routing` = OSRM).
+
+Measured through Docker (gunicorn, Postgres, Redis):
 
 | Case | Time |
 |---|---|
-| Same trip again (cached) | **4.6 ms** p50 · 10.5 ms p99 |
+| Same trip again (cached, no OSRM call) | **4.6 ms** p50 · 10.5 ms p99 |
 | New trip: our own work | **19–42 ms** (any length, coast to coast included) |
-| New trip: total | OSRM time + our work: 0.4–1.8 s, almost all of it OSRM |
+| New trip: total | 0.4–1.8 s typical, almost all of it OSRM |
 | Under load, cached (50 at once, `hey`) | **1,490 req/s** · p50 18.5 ms · p99 96 ms · 5,000/5,000 OK |
 | Under load, new trips (32 at once) | 178 trips/s · never a 500, even with OSRM failing 30% of the time |
 
-The rest is OSRM's public server. Self-hosting OSRM (`OSRM_BASE_URL`) brings a route to ~10 ms.
+With a self-hosted OSRM (set `OSRM_BASE_URL`), a new trip would take about 30–50 ms in total.
 Run it yourself: `uv run python scripts/benchmark.py` (single trips) or `scripts/load_test.py` (load).
 
 ## Tests
@@ -92,7 +94,7 @@ Run it yourself: `uv run python scripts/benchmark.py` (single trips) or `scripts
 - The truck **starts with a full tank** (already paid for); the total counts fuel bought on the trip.
 - Stations sit at their **city centre** (the price file has no coordinates), so detours are estimates.
 - The price file has only **8 stations in California**, all near the Mexican border. Routes along I-5 (for example Seattle → San Diego) get an error naming the gap.
-- The free OSRM server has no SLA. In production you'd self-host it (`OSRM_BASE_URL`).
+- The free OSRM server sets the speed of new trips and allows about 1 request per second. In production you'd self-host it (`OSRM_BASE_URL`).
 
 ## Built with AI
 
