@@ -16,7 +16,7 @@ uv run manage.py migrate && uv run manage.py load_stations
 uv run manage.py runserver                         # http://localhost:8000
 ```
 
-Or `docker compose up --build`, which runs the same app on Postgres 17 and Redis 7.
+Or `docker compose up --build`, which runs the same app on Postgres 17 and Redis 7. With pip: `pip install -r requirements.txt` (Python 3.12+).
 
 ```bash
 curl "http://localhost:8000/api/v1/route?start=New%20York,%20NY&finish=Los%20Angeles,%20CA"
