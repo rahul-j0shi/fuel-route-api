@@ -9,7 +9,7 @@ from routing.exceptions import (
     OutsideCoverageError,
     PlaceNotFoundError,
 )
-from routing.geocoding import normalize_place_name, resolve_place, state_at
+from routing.geocoding import load_place_data, normalize_place_name, resolve_place, state_at
 
 NOMINATIM_SEARCH = "https://nominatim.openstreetmap.org/search"
 
@@ -102,3 +102,9 @@ def test_street_address_falls_back_to_nominatim_once_then_uses_the_cache() -> No
 
 def test_state_at_returns_none_in_the_ocean() -> None:
     assert state_at(35.0, -60.0) is None
+
+
+def test_load_place_data_can_run_before_any_lookup() -> None:
+    load_place_data()
+
+    assert resolve_place("Dallas, TX").place.state == "TX"

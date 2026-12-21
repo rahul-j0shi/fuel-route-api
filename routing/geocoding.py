@@ -203,6 +203,12 @@ def _suggestions(text: str) -> list[str]:
     return [index.by_name[name][0].place.label for name in names]
 
 
+def load_place_data() -> None:
+    """Read the place list and state outlines now, instead of on the first request."""
+    _place_index()
+    _state_shapes()
+
+
 def state_at(lat: float, lon: float) -> str | None:
     """Return the state that contains the point, or None if it is outside the USA."""
     tree, states = _state_shapes()
