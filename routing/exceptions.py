@@ -1,15 +1,15 @@
 """Domain errors and the handler that turns every error into RFC 9457 problem+json.
 
 Code anywhere in the app raises one of these errors. Only this module knows how they
-look over HTTP.
+look over HTTP. The error classes are plain Python, so the engine can raise them
+without loading Django.
 """
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from rest_framework import exceptions as drf_exceptions
-from rest_framework.response import Response
-from rest_framework.views import exception_handler as drf_exception_handler
+if TYPE_CHECKING:
+    from rest_framework.response import Response
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +81,13 @@ def problem_details(error: FuelRouteError) -> dict[str, Any]:
     }
 
 
-def problem_details_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
+def problem_details_exception_handler(exc: Exception, context: dict[str, Any]) -> "Response":
     """Turn domain errors and DRF errors into problem+json responses (DRF hook)."""
+    # Imported here, not at the top, so the error classes above stay free of Django.
+    from rest_framework import exceptions as drf_exceptions
+    from rest_framework.response import Response
+    from rest_framework.views import exception_handler as drf_exception_handler
+
     if isinstance(exc, FuelRouteError):
         headers = {"Retry-After": "5"} if exc.status in (503, 504) else None
         return Response(
