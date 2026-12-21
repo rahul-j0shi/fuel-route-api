@@ -1,0 +1,24 @@
+# Private planning notes (never shipped)
+docs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# Django / local state
+db.sqlite3
+staticfiles/
+.cache/
+
+# Secrets and editors
+.env
+.idea/
+.vscode/
+.DS_Store
