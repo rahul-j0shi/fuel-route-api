@@ -4,11 +4,10 @@ Uses the free public OSRM server by default (no key). Set `OSRM_BASE_URL` to use
 """
 
 import httpx
-import numpy as np
-import polyline
 from django.conf import settings
 
 from routing.constants import METERS_PER_MILE
+from routing.engine.geo import decode_polyline
 from routing.engine.types import Place, Route
 from routing.exceptions import (
     NoRouteError,
@@ -68,10 +67,10 @@ def fetch_route(start: Place, finish: Place) -> Route:
 def _parse_route(body: dict[str, object]) -> Route:
     try:
         best = body["routes"][0]  # type: ignore[index]
-        points = np.array(polyline.decode(best["geometry"]), dtype=np.float64)
+        points = decode_polyline(best["geometry"])
         distance_miles = float(best["distance"]) / METERS_PER_MILE
         duration_s = float(best["duration"])
-    except (KeyError, IndexError, TypeError, ValueError) as error:
+    except (KeyError, IndexError, TypeError, ValueError, UnicodeEncodeError) as error:
         raise RoutingUpstreamError("The routing service sent a response we cannot read.") from error
     if points.ndim != 2 or len(points) < 2 or distance_miles <= 0:
         raise RoutingUpstreamError("The routing service sent an empty route.")

@@ -48,8 +48,6 @@ numpy==2.5.5
     #   fuel-route-api
     #   scipy
     #   shapely
-polyline==2.0.5
-    # via fuel-route-api
 psycopg==3.3.10
     # via fuel-route-api
 psycopg-binary==3.3.10 ; implementation_name != 'pypy'

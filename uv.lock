@@ -183,7 +183,6 @@ dependencies = [
     { name = "gunicorn" },
     { name = "httpx" },
     { name = "numpy" },
-    { name = "polyline" },
     { name = "psycopg", extra = ["binary"] },
     { name = "redis" },
     { name = "scipy" },
@@ -195,6 +194,7 @@ dependencies = [
 dev = [
     { name = "hypothesis" },
     { name = "mypy" },
+    { name = "polyline" },
     { name = "pyshp" },
     { name = "pytest" },
     { name = "pytest-django" },
@@ -211,7 +211,6 @@ requires-dist = [
     { name = "gunicorn", specifier = ">=27.0.1" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "numpy", specifier = ">=2.5.5" },
-    { name = "polyline", specifier = ">=2.0.5" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "redis", specifier = ">=8.2.1" },
     { name = "scipy", specifier = ">=1.18.1" },
@@ -223,6 +222,7 @@ requires-dist = [
 dev = [
     { name = "hypothesis", specifier = ">=6.177.1" },
     { name = "mypy", specifier = ">=2.5.0" },
+    { name = "polyline", specifier = ">=2.0.5" },
     { name = "pyshp", specifier = ">=3.2.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-django", specifier = ">=4.14.0" },

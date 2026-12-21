@@ -1,13 +1,18 @@
 import numpy as np
+import polyline
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from routing.engine.geo import (
     chord_to_miles,
+    decode_polyline,
     haversine_miles,
     miles_to_chord,
     resample_route,
     to_unit_vectors,
 )
+from routing.tests.conftest import load_fixture
 
 
 def distance(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -48,3 +53,22 @@ def test_unit_vectors_have_length_one() -> None:
     vectors = to_unit_vectors(np.array([0.0, 45.0, -89.9]), np.array([0.0, -120.0, 179.0]))
 
     assert np.linalg.norm(vectors, axis=1) == pytest.approx([1.0, 1.0, 1.0])
+
+
+def test_polyline_decoder_matches_the_reference_library_on_a_real_route() -> None:
+    encoded = load_fixture("osrm_new_york_los_angeles.json")["routes"][0]["geometry"]
+
+    assert np.allclose(decode_polyline(encoded), np.array(polyline.decode(encoded)))
+
+
+@given(
+    st.lists(st.tuples(st.floats(-89.9, 89.9), st.floats(-179.9, 179.9)), min_size=1, max_size=50)
+)
+def test_polyline_decoder_round_trips_random_points(points: list[tuple[float, float]]) -> None:
+    decoded = decode_polyline(polyline.encode(points))
+
+    assert np.allclose(decoded, np.round(np.array(points), 5), atol=1e-5)
+
+
+def test_polyline_decoder_handles_an_empty_string() -> None:
+    assert decode_polyline("").shape == (0, 2)
