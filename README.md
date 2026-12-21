@@ -4,7 +4,7 @@
 
 Give it a start and a finish in the USA. It returns the route, a map, the **cheapest fuel stops** for a truck (500-mile range, 10 mpg) and the **total fuel cost**.
 
-> **New York → Los Angeles:** 2,794 mi · 8 stops · $709.28 · **1 routing call** · ~3 ms when cached
+> **New York → Los Angeles:** 2,794 mi · 8 stops · $709.28 · **1 routing call** · under 5 ms when cached
 
 ## Run it
 
@@ -49,7 +49,7 @@ curl "http://localhost:8000/api/v1/route?start=New%20York,%20NY&finish=Los%20Ang
 | Use the price file | It is the only price source (6,626 US stations) |
 | Free map and routing API | OSRM: free, no key |
 | Latest stable Django | Django 6.1.4 |
-| Fast | About 30 ms of our own work plus the OSRM call; about 3 ms when cached |
+| Fast | 19–42 ms of our own work plus the OSRM call; under 5 ms when cached |
 | Few routing calls | Exactly **1** per new trip, **0** when cached (even under parallel load). Tests prove it |
 
 ## How it works
@@ -70,15 +70,17 @@ Why the method matters (brief-style example: A at mile 400 $3.00, B at 450 $4.00
 
 ## Speed
 
-Measured on this repo. OSRM is the free public server, so its time varies.
+Measured through Docker (gunicorn, Postgres, Redis) against the free public OSRM server.
 
 | Case | Time |
 |---|---|
-| Same trip again (cached) | ~3 ms |
-| New trip: our own work | ~30 ms coast to coast |
-| New trip: total | OSRM time + ~30 ms (0.6–1.6 s on the public server) |
+| Same trip again (cached) | **4.6 ms** p50 · 10.5 ms p99 |
+| New trip: our own work | **19–42 ms** (any length, coast to coast included) |
+| New trip: total | OSRM time + our work: 0.4–1.8 s, almost all of it OSRM |
+| Under load (12 workers, 32 at once) | 178 new trips/s · never a 500, even with OSRM failing 30% of the time |
 
-Run it yourself: `uv run python scripts/benchmark.py`
+The rest is OSRM's public server. Self-hosting OSRM (`OSRM_BASE_URL`) brings a route to ~10 ms.
+Run it yourself: `uv run python scripts/benchmark.py` (single trips) or `scripts/load_test.py` (load).
 
 ## Tests
 

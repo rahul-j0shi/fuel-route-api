@@ -1,6 +1,6 @@
 # Test catalogue
 
-156 tests, all offline (OSRM and Nominatim are replaced by recorded or mocked responses). Run: `uv run pytest`.
+168 tests, all offline (OSRM and Nominatim are replaced by recorded or mocked responses). Run: `uv run pytest`.
 
 The property and random-input tests run hundreds of generated cases each; the counts below count each test once per parameter set.
 
