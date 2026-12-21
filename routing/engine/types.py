@@ -35,7 +35,6 @@ class Route:
     """
 
     distance_miles: float
-    duration_s: float
     points: FloatArray
 
 

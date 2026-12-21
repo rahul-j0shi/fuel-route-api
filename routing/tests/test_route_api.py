@@ -48,7 +48,6 @@ def test_new_york_to_los_angeles_returns_a_complete_plan(
         "route",
         "fuel_stops",
         "summary",
-        "assumptions",
         "meta",
     ]
     assert body["route"]["distance_miles"] == pytest.approx(2794.2, abs=0.1)

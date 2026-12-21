@@ -20,19 +20,19 @@ GET /api/v1/route?start=<place>&finish=<place>
 
 ## Response shape (keep field names stable; they are the contract)
 
-Top-level keys, in this order: `start`, `finish`, `route`, `fuel_stops`, `summary`, `assumptions`, `meta`.
+Top-level keys, in this order: `start`, `finish`, `route`, `fuel_stops`, `summary`, `meta`. (Assumptions live in the README; `summary.gallons_start` shows the starting tank.)
 
-- `route`: `distance_miles`, `duration_hours`, `geometry` (GeoJSON LineString, simplified), `map_url`
-- `fuel_stops[]`: `sequence`, `station{opis_id,name,address,city,state,lat,lon}`, `route_mile`, `detour_miles`, `price_per_gallon_usd`, `fuel_on_arrival_gallons`, `gallons_purchased`, `cost_usd`
+- `route`: `distance_miles`, `geometry` (GeoJSON LineString, simplified), `map_url`
+- `fuel_stops[]`: `sequence`, `station{opis_id,name,address,city,state,lat,lon}`, `route_mile`, `detour_miles`, `price_per_gallon_usd`, `gallons_purchased`, `cost_usd`
 - `summary`: `total_cost_usd`, `number_of_stops`, `gallons_start`, `gallons_purchased`, `gallons_burned`, `gallons_end`, `note`
-- `meta`: `cached`, `routing_api_calls`, `geocoding_api_calls`, `candidate_stations`, `timings_ms{geocode,routing,corridor,optimize,total}`, `dataset_version`
+- `meta`: `cached`, `routing_api_calls`, `geocoding_api_calls`, `timings_ms{geocode,routing,corridor,optimize,total}`
 
 Rounding happens only in the output serializer: money to 2 dp, prices to 3 dp, gallons to 2 dp, miles to 1 dp. `total_cost_usd` is the sum of the rounded stop costs.
 
 ## Services
 
 `routing/services.py::plan_route(start_query: str, finish_query: str) -> RoutePlan`:
-1. Build the cache key: `route-plan:v1:{normalised start}|{normalised finish}|{dataset_version}`.
+1. Build the cache key from the resolved coordinates, `CACHE_FORMAT_VERSION` and `dataset_version`.
 2. On a cache hit, return the plan with `cached=True` and 0 calls.
 3. Otherwise: `resolve_place` ×2 → `fetch_route` (**the only routing call**) → `find_corridor_stations` → `optimize_fuel_stops`.
 4. Time each step with `StageTimer`, count external calls, store the plan in the cache (TTL `ROUTE_CACHE_TTL_S`, default 24 h).

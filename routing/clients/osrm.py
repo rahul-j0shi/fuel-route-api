@@ -71,12 +71,11 @@ def _parse_route(body: dict[str, object]) -> Route:
         best = body["routes"][0]  # type: ignore[index]
         points = decode_polyline(best["geometry"])
         distance_miles = float(best["distance"]) / METERS_PER_MILE
-        duration_s = float(best["duration"])
     except (KeyError, IndexError, TypeError, ValueError, UnicodeEncodeError) as error:
         raise RoutingUpstreamError("The routing service sent a response we cannot read.") from error
     if points.ndim != 2 or len(points) < 2 or distance_miles <= 0:
         raise RoutingUpstreamError("The routing service sent an empty route.")
-    return Route(distance_miles=distance_miles, duration_s=duration_s, points=points)
+    return Route(distance_miles=distance_miles, points=points)
 
 
 def warm_connection() -> None:

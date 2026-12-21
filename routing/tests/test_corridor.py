@@ -15,7 +15,7 @@ def east_west_route() -> Route:
     miles = float(
         haversine_miles(points[:-1, 0], points[:-1, 1], points[1:, 0], points[1:, 1]).sum()
     )
-    return Route(distance_miles=miles, duration_s=0.0, points=points)
+    return Route(distance_miles=miles, points=points)
 
 
 def table(*coordinates: tuple[float, float]) -> StationTable:

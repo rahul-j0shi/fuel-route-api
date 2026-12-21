@@ -11,7 +11,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from routing import constants
 from routing.engine.types import Place
 from routing.services import RoutePlan, plan_route
 
@@ -43,14 +42,12 @@ class FuelStopOutputSerializer(serializers.Serializer):
     route_mile = serializers.FloatField()
     detour_miles = serializers.FloatField()
     price_per_gallon_usd = serializers.FloatField()
-    fuel_on_arrival_gallons = serializers.FloatField()
     gallons_purchased = serializers.FloatField()
     cost_usd = serializers.FloatField()
 
 
 class RouteOutputSerializer(serializers.Serializer):
     distance_miles = serializers.FloatField()
-    duration_hours = serializers.FloatField()
     geometry = serializers.JSONField(help_text="GeoJSON LineString, simplified for display")
     map_url = serializers.URLField()
 
@@ -69,9 +66,7 @@ class MetaOutputSerializer(serializers.Serializer):
     cached = serializers.BooleanField()
     routing_api_calls = serializers.IntegerField()
     geocoding_api_calls = serializers.IntegerField()
-    candidate_stations = serializers.IntegerField()
     timings_ms = serializers.DictField(child=serializers.FloatField())
-    dataset_version = serializers.CharField()
 
 
 class RoutePlanApi(APIView):
@@ -89,7 +84,6 @@ class RoutePlanApi(APIView):
         route = RouteOutputSerializer()
         fuel_stops = FuelStopOutputSerializer(many=True)
         summary = SummaryOutputSerializer()
-        assumptions = serializers.DictField()
         meta = MetaOutputSerializer()
 
     @extend_schema(
@@ -135,7 +129,6 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
         "finish": _place(plan.finish_query, plan.finish),
         "route": {
             "distance_miles": round(plan.distance_miles, 1),
-            "duration_hours": round(plan.duration_s / 3600, 1),
             "geometry": {"type": "LineString", "coordinates": plan.geometry_lon_lat},
             "map_url": map_url,
         },
@@ -154,7 +147,6 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
                 "route_mile": round(stop.station.route_mile, 1),
                 "detour_miles": round(stop.station.detour_miles, 1),
                 "price_per_gallon_usd": round(stop.station.station.price_per_gallon_usd, 3),
-                "fuel_on_arrival_gallons": round(stop.fuel_on_arrival_gallons, 2),
                 "gallons_purchased": round(stop.gallons_purchased, 2),
                 "cost_usd": float(cost),
             }
@@ -169,22 +161,11 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
             "gallons_end": round(fuel.gallons_end, 2),
             "note": None if fuel.stops else NO_STOPS_NOTE,
         },
-        "assumptions": {
-            "miles_per_gallon": constants.MILES_PER_GALLON,
-            "max_range_miles": constants.MAX_RANGE_MILES,
-            "tank_gallons": constants.TANK_CAPACITY_GALLONS,
-            "start_tank": "full, already paid for",
-            "corridor_miles": constants.CORRIDOR_MILES,
-            "detour_road_factor": constants.DETOUR_ROAD_FACTOR,
-            "duplicate_station_prices": "mean",
-        },
         "meta": {
             "cached": plan.cached,
             "routing_api_calls": plan.routing_api_calls,
             "geocoding_api_calls": plan.geocoding_api_calls,
-            "candidate_stations": plan.candidate_stations,
             "timings_ms": plan.timings_ms,
-            "dataset_version": plan.dataset_version,
         },
     }
 

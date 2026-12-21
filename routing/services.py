@@ -27,7 +27,7 @@ from routing.selectors import get_station_table
 
 SAME_PLACE_MILES = 1.0
 # Bump when the cached RoutePlan changes shape or content, so old entries are never served.
-CACHE_FORMAT_VERSION = "v2"
+CACHE_FORMAT_VERSION = "v3"
 # Concurrent identical requests: one computes, the rest wait up to this long for its answer.
 SINGLE_FLIGHT_LOCK_S = 20
 SINGLE_FLIGHT_POLL_S = 0.02
@@ -46,11 +46,8 @@ class RoutePlan:
     start: Place
     finish: Place
     distance_miles: float
-    duration_s: float
     geometry_lon_lat: tuple[tuple[float, float], ...]  # simplified, in GeoJSON (lon, lat) order
     fuel_plan: FuelPlan
-    candidate_stations: int
-    dataset_version: str
     routing_api_calls: int
     geocoding_api_calls: int
     timings_ms: dict[str, float]
@@ -172,11 +169,8 @@ def _compute_plan(
         start=start.place,
         finish=finish.place,
         distance_miles=route.distance_miles,
-        duration_s=route.duration_s,
         geometry_lon_lat=geometry,
         fuel_plan=fuel_plan,
-        candidate_stations=len(candidates),
-        dataset_version=table.dataset_version,
         routing_api_calls=1,
         geocoding_api_calls=0,  # the caller sets this: it did the geocoding
         timings_ms=timer.finish(),
