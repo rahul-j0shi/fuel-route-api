@@ -1,0 +1,32 @@
+# One command runs the API on Postgres and Redis: docker compose up --build
+services:
+  web:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DJANGO_SECRET_KEY: change-me-outside-local-use
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      DATABASE_URL: postgres://fuel:fuel@db:5432/fuel
+      CACHE_URL: redis://cache:6379/0
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: fuel
+      POSTGRES_PASSWORD: fuel
+      POSTGRES_DB: fuel
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "fuel"]
+      interval: 2s
+      retries: 20
+
+  cache:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20

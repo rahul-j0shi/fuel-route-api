@@ -1,0 +1,12 @@
+.git
+.venv
+.cache
+.env
+docs
+db.sqlite3
+staticfiles
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.hypothesis
