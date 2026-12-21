@@ -89,11 +89,21 @@ def optimize_fuel_stops(
     start = min(start_fuel_gallons, tank_gallons)
     states[0][_fuel_key(start)] = _State(0.0, 0, 0.0, start, -1, 0.0, 0.0)
 
-    def relax(j: int, candidate: _State) -> None:
-        key = _fuel_key(candidate.fuel_on_arrival_gallons)
-        current = states[j].get(key)
-        if current is None or candidate.rank < current.rank:
-            states[j][key] = candidate
+    def relax(
+        j: int,
+        fuel: float,
+        cost: float,
+        stops: int,
+        detour: float,
+        i: int,
+        key: float,
+        bought: float,
+    ) -> None:
+        # Compare first, build the state only when it wins: this runs O(n * k) times.
+        fuel_key = _fuel_key(fuel)
+        current = states[j].get(fuel_key)
+        if current is None or (round(cost, _ROUND_DIGITS), stops, round(detour, 6)) < current.rank:
+            states[j][fuel_key] = _State(cost, stops, detour, fuel, i, key, bought)
 
     # The origin has no pump: the truck drives on its starting fuel to the first stop.
     for j in range(1, finish + 1):
@@ -101,7 +111,7 @@ def optimize_fuel_stops(
             break  # nodes are in route order, so every later node is out of range too
         need = leg_gallons(0, j)
         if need <= start + EPS_GALLONS:  # a long detour can put a near station out of reach
-            relax(j, _State(0.0, 0, 0.0, start - need, 0, _fuel_key(start), 0.0))
+            relax(j, start - need, 0.0, 0, 0.0, 0, _fuel_key(start), 0.0)
 
     for i in range(1, finish):
         if not states[i]:
@@ -109,11 +119,11 @@ def optimize_fuel_stops(
         node = nodes[i]
         price = node.price_per_gallon_usd
         stop_detour_miles = 2 * node.one_way_detour_miles
+        ordered = _useful_states(states[i])
 
         # Buying x gallons from state s costs s.cost + x * price. With x = need - fuel (just
         # enough) or x = tank - fuel (fill up), the best state is the one with the smallest
         # s.cost - s.fuel * price. Prefix minima over states sorted by fuel find it fast.
-        ordered = sorted(states[i].items(), key=lambda item: item[1].fuel_on_arrival_gallons)
         fuels = [state.fuel_on_arrival_gallons for _, state in ordered]
         best_so_far: list[tuple[float, int, float, float]] = []
         for key, state in ordered:
@@ -124,6 +134,9 @@ def optimize_fuel_stops(
                 key,
             )
             best_so_far.append(entry if not best_so_far else min(best_so_far[-1], entry))
+        fill_adjusted, fill_stops, fill_detour, fill_key = best_so_far[-1]
+        fill_bought = tank_gallons - states[i][fill_key].fuel_on_arrival_gallons
+        fill_cost = fill_adjusted + tank_gallons * price
 
         for j in range(i + 1, finish + 1):
             if nodes[j].route_mile - node.route_mile > max_range_miles + EPS_GALLONS:
@@ -137,37 +150,29 @@ def optimize_fuel_stops(
             below = bisect.bisect_left(fuels, need - EPS_GALLONS)
             if below:
                 adjusted, stops, detour, key = best_so_far[below - 1]
-                bought = need - states[i][key].fuel_on_arrival_gallons
                 relax(
                     j,
-                    _State(
-                        adjusted + need * price,
-                        stops + 1,
-                        detour + stop_detour_miles,
-                        0.0,
-                        i,
-                        key,
-                        bought,
-                    ),
+                    0.0,
+                    adjusted + need * price,
+                    stops + 1,
+                    detour + stop_detour_miles,
+                    i,
+                    key,
+                    need - states[i][key].fuel_on_arrival_gallons,
                 )
 
             # Option 2: fill the tank, then drive to j. Never useful right before the finish.
-            if j != finish:
-                adjusted, stops, detour, key = best_so_far[-1]
-                bought = tank_gallons - states[i][key].fuel_on_arrival_gallons
-                if bought > EPS_GALLONS:
-                    relax(
-                        j,
-                        _State(
-                            adjusted + tank_gallons * price,
-                            stops + 1,
-                            detour + stop_detour_miles,
-                            tank_gallons - need,
-                            i,
-                            key,
-                            bought,
-                        ),
-                    )
+            if j != finish and fill_bought > EPS_GALLONS:
+                relax(
+                    j,
+                    tank_gallons - need,
+                    fill_cost,
+                    fill_stops + 1,
+                    fill_detour + stop_detour_miles,
+                    i,
+                    fill_key,
+                    fill_bought,
+                )
 
     if not states[finish]:
         raise _infeasible_route_error(nodes, states, max_range_miles)
@@ -236,8 +241,25 @@ def greedy_fuel_stops(
 
 
 def _build_nodes(stations: Sequence[CorridorStation], route_miles: float) -> list[_Node]:
+    """Return origin, stations in visiting order, finish.
+
+    Stations at the same route mile with the same detour are interchangeable, so only the
+    cheapest is kept. This loses nothing and often shrinks the list a lot, because many
+    stations share a city centre.
+    """
+    cheapest_at_point: dict[tuple[float, float], CorridorStation] = {}
+    for s in stations:
+        if not 0.0 <= s.route_mile <= route_miles:
+            continue
+        point = (s.route_mile, s.detour_miles)
+        kept = cheapest_at_point.get(point)
+        if kept is None or (s.station.price_per_gallon_usd, s.station.opis_id) < (
+            kept.station.price_per_gallon_usd,
+            kept.station.opis_id,
+        ):
+            cheapest_at_point[point] = s
     candidates = sorted(
-        (s for s in stations if 0.0 <= s.route_mile <= route_miles),
+        cheapest_at_point.values(),
         key=lambda s: (s.route_mile, s.station.price_per_gallon_usd, s.station.opis_id),
     )
     return [
@@ -248,6 +270,22 @@ def _build_nodes(stations: Sequence[CorridorStation], route_miles: float) -> lis
         ),
         _Node(route_miles, 0.0, math.inf, None),
     ]
+
+
+def _useful_states(node_states: dict[float, _State]) -> list[tuple[float, _State]]:
+    """Drop states that another state beats with at least as much fuel at no more cost.
+
+    More fuel at the same place for the same money is never worse, so those states can
+    never lead to a cheaper plan. Returns the rest sorted by fuel, lowest first.
+    """
+    useful: list[tuple[float, _State]] = []
+    best_rank: tuple[float, int, float] | None = None
+    for key, state in sorted(node_states.items(), key=lambda item: -item[0]):
+        if best_rank is None or state.rank < best_rank:
+            useful.append((key, state))
+            best_rank = state.rank
+    useful.reverse()
+    return useful
 
 
 def _fuel_key(gallons: float) -> float:

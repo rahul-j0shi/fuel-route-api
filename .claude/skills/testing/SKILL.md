@@ -11,6 +11,18 @@ Tests prove the assessment requirements and the brief's edge cases. Don't write 
 
 `pytest`, `pytest-django`, `hypothesis`, `respx` (mocks `httpx`). Run with `uv run pytest`. Live tests (real OSRM) are marked `@pytest.mark.live` and skipped by default.
 
+## Test categories (every test belongs to one; all are listed in `TESTS.md`)
+
+| Category | Purpose | Files |
+|---|---|---|
+| Behaviour | What the brief asks for, plus the named traps | `test_fuel_optimizer.py`, `test_geocoding.py`, `test_corridor.py`, `test_route_api.py`, `test_load_stations.py` |
+| Property | The optimizer equals brute force on thousands of random routes | `test_fuel_optimizer_properties.py` |
+| Extreme | Boundaries and limits: 0 or 5,000 stations, exact 500 mi, tiny/huge routes, extreme prices and detours, speed budgets | `test_*_extremes.py` |
+| Chaos | Garbage input and a failing outside world: random strings, broken JSON, timeouts, 429/5xx, dropped connections. **The API must never return a 500 or crash** | `test_*_chaos.py` |
+| Integration | The full HTTP API with OSRM replaced by a recorded response | `test_route_api.py` |
+
+When you add a test, add its line to `TESTS.md` in the right category.
+
 ## Files and what each proves
 
 | File | Proves |
