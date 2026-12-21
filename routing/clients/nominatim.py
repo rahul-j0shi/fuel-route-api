@@ -38,8 +38,13 @@ def geocode_address(query: str) -> tuple[float, float, str] | None:
             "The geocoding service failed. Try 'City, ST' instead."
         ) from error
 
-    results = response.json()
-    if not results:
-        return None
-    best = results[0]
-    return float(best["lat"]), float(best["lon"]), str(best["display_name"])
+    try:
+        results = response.json()
+        if not results:
+            return None
+        best = results[0]
+        return float(best["lat"]), float(best["lon"]), str(best["display_name"])
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        raise RoutingUpstreamError(
+            "The geocoding service sent a response we cannot read. Try 'City, ST' instead."
+        ) from error

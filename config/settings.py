@@ -95,6 +95,8 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # The API only speaks JSON, so a "?format=..." parameter must not change the response.
+    "URL_FORMAT_OVERRIDE": None,
     "EXCEPTION_HANDLER": "routing.exceptions.problem_details_exception_handler",
 }
 
