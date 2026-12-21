@@ -20,12 +20,15 @@ from routing.clients.osrm import fetch_route
 from routing.engine.corridor import find_corridor_stations
 from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.geo import haversine_miles
-from routing.engine.types import FuelPlan, Place
+from routing.engine.types import FuelPlan, Place, StationTable
 from routing.exceptions import InvalidQueryError
-from routing.geocoding import resolve_place
+from routing.geocoding import ResolvedPlace, resolve_place
 from routing.selectors import get_station_table
 
 SAME_PLACE_MILES = 1.0
+# Concurrent identical requests: one computes, the rest wait up to this long for its answer.
+SINGLE_FLIGHT_LOCK_S = 20
+SINGLE_FLIGHT_POLL_S = 0.02
 # About 100 m. Keeps the returned line light (a few thousand points coast to coast)
 # while looking the same on a map. Planning always uses the full route.
 GEOMETRY_SIMPLIFY_DEGREES = 0.001
@@ -94,7 +97,7 @@ def plan_route(start_query: str, finish_query: str) -> RoutePlan:
 
     key = _cache_key(start.place, finish.place, table.dataset_version)
     with timer.stage("cache"):
-        cached_plan: RoutePlan | None = cache.get(key)
+        cached_plan = _cached_or_wait_for_other_request(key)
     if cached_plan is not None:
         return dataclasses.replace(
             cached_plan,
@@ -105,7 +108,49 @@ def plan_route(start_query: str, finish_query: str) -> RoutePlan:
             geocoding_api_calls=geocoding_api_calls,
             timings_ms=timer.finish(),
         )
+    try:
+        plan = _compute_plan(start_query, finish_query, start, finish, table, timer)
+        plan = dataclasses.replace(plan, geocoding_api_calls=geocoding_api_calls)
+        cache.set(key, plan, settings.ROUTE_CACHE_TTL_S)
+    finally:
+        cache.delete(_lock_key(key))
+    return plan
 
+
+def _cached_or_wait_for_other_request(key: str) -> "RoutePlan | None":
+    """Return the cached plan, or None if this request should compute it.
+
+    If another request is already computing the same route, wait for its result instead of
+    calling OSRM again. This keeps "one routing call" true under load, and respects the
+    public OSRM server's one-request-per-second policy. If that request fails, the lock
+    is released and this request computes the plan itself.
+    """
+    lock_key = _lock_key(key)
+    deadline_s = time.monotonic() + SINGLE_FLIGHT_LOCK_S
+    while True:
+        plan: RoutePlan | None = cache.get(key)
+        if plan is not None:
+            return plan
+        if cache.add(lock_key, "computing", SINGLE_FLIGHT_LOCK_S):
+            return None  # we hold the lock: compute it
+        if time.monotonic() > deadline_s:
+            return None  # the other request is stuck; do not wait forever
+        time.sleep(SINGLE_FLIGHT_POLL_S)
+
+
+def _lock_key(key: str) -> str:
+    return f"{key}:lock"
+
+
+def _compute_plan(
+    start_query: str,
+    finish_query: str,
+    start: ResolvedPlace,
+    finish: ResolvedPlace,
+    table: StationTable,
+    timer: StageTimer,
+) -> RoutePlan:
+    """Make the one routing call, find nearby stations and pick the cheapest stops."""
     with timer.stage("routing"):
         route = fetch_route(start.place, finish.place)
 
@@ -118,7 +163,7 @@ def plan_route(start_query: str, finish_query: str) -> RoutePlan:
     with timer.stage("geometry"):
         geometry = _simplify_geometry(route.points)
 
-    plan = RoutePlan(
+    return RoutePlan(
         start_query=start_query,
         finish_query=finish_query,
         start=start.place,
@@ -130,11 +175,9 @@ def plan_route(start_query: str, finish_query: str) -> RoutePlan:
         candidate_stations=len(candidates),
         dataset_version=table.dataset_version,
         routing_api_calls=1,
-        geocoding_api_calls=geocoding_api_calls,
+        geocoding_api_calls=0,  # the caller sets this: it did the geocoding
         timings_ms=timer.finish(),
     )
-    cache.set(key, plan, settings.ROUTE_CACHE_TTL_S)
-    return plan
 
 
 def _cache_key(start: Place, finish: Place, dataset_version: str) -> str:

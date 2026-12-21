@@ -170,10 +170,10 @@ def test_any_nominatim_failure_becomes_a_clear_error(
     assert response.status_code in {422, 502, 504}
 
 
-def test_many_parallel_identical_requests_all_succeed_with_the_same_answer(
+def test_many_parallel_identical_requests_share_one_routing_call(
     stations: None, osrm: respx.MockRouter, new_york_los_angeles: dict[str, Any]
 ) -> None:
-    osrm.get(url__startswith=OSRM_ROUTE_URL).mock(
+    route = osrm.get(url__startswith=OSRM_ROUTE_URL).mock(
         return_value=httpx.Response(200, json=new_york_los_angeles)
     )
     get_station_table()  # load once here: worker threads have no access to the test database
@@ -187,3 +187,5 @@ def test_many_parallel_identical_requests_all_succeed_with_the_same_answer(
 
     assert {status for status, _ in results} == {200}
     assert len({total for _, total in results}) == 1
+    # 48 identical requests at once still make one routing call: the rest wait for it.
+    assert route.call_count == 1
