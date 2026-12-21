@@ -80,7 +80,7 @@ def test_unknown_place_suggests_close_names() -> None:
     with pytest.raises(PlaceNotFoundError) as error:
         resolve_place("Dalass, TX")
 
-    assert "Dallas, TX" in error.value.extra["suggestions"]
+    assert error.value.extra["suggestions"][0] == "Dallas, TX"
 
 
 @respx.mock
