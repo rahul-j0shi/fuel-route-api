@@ -3,4 +3,4 @@
 set -e
 python manage.py migrate --noinput
 python manage.py load_stations
-exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 2 --threads 4 --access-logfile -
+exec gunicorn config.wsgi --config gunicorn.conf.py
