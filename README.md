@@ -122,4 +122,4 @@ I built this with Claude Code. [`CLAUDE.md`](CLAUDE.md) and [`.claude/skills/`](
 
 ## Attribution
 
-Routing: [OSRM](https://project-osrm.org/) and map tiles © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors · Places: [GeoNames](https://www.geonames.org/) (CC BY 4.0) · State outlines: US Census Bureau · Map: [Leaflet](https://leafletjs.com/). Details in [data/SOURCES.md](data/SOURCES.md).
+Routing: [OSRM](https://project-osrm.org/) · Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, tiles © [CARTO](https://carto.com/attributions) · Places: [GeoNames](https://www.geonames.org/) (CC BY 4.0) · State outlines: US Census Bureau · Map: [Leaflet](https://leafletjs.com/). Details in [data/SOURCES.md](data/SOURCES.md).
