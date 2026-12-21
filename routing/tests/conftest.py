@@ -54,4 +54,5 @@ def osrm() -> Iterator[respx.MockRouter]:
         router.get(url__startswith=NOMINATIM_SEARCH_URL).mock(
             return_value=httpx.Response(200, json=[])
         )
+        router.head("https://router.project-osrm.org/").mock(return_value=httpx.Response(400))
         yield router

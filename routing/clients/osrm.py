@@ -3,6 +3,8 @@
 Uses the free public OSRM server by default (no key). Set `OSRM_BASE_URL` to use your own.
 """
 
+import contextlib
+
 import httpx
 from django.conf import settings
 
@@ -75,3 +77,13 @@ def _parse_route(body: dict[str, object]) -> Route:
     if points.ndim != 2 or len(points) < 2 or distance_miles <= 0:
         raise RoutingUpstreamError("The routing service sent an empty route.")
     return Route(distance_miles=distance_miles, duration_s=duration_s, points=points)
+
+
+def warm_connection() -> None:
+    """Open the pooled connection to OSRM at startup (TCP + TLS, about 0.6 s).
+
+    Sends a HEAD request, not a routing call, so the first real route skips the handshake.
+    Any error is ignored: the first request will simply connect itself.
+    """
+    with contextlib.suppress(httpx.HTTPError):
+        _client.head(f"{settings.OSRM_BASE_URL}/", timeout=3.0)
