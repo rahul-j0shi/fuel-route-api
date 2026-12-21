@@ -33,17 +33,16 @@
     </dl>
   </div>
   {{ plan|json_script:"plan-data" }}
+  {{ tiles|json_script:"tiles-data" }}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
           integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g=="
           crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script>
     const plan = JSON.parse(document.getElementById("plan-data").textContent);
     const map = L.map("map");
-    // Esri's World Street Map: free, needs no key, and works without a referer.
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 19,
-      attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors",
-    }).addTo(map);
+    // CARTO if a key is configured, otherwise Esri (no key). Chosen in views.map_tiles().
+    const tiles = JSON.parse(document.getElementById("tiles-data").textContent);
+    L.tileLayer(tiles.url, { maxZoom: 19, attribution: tiles.attribution }).addTo(map);
 
     const line = L.geoJSON(plan.route.geometry, { style: { color: "#1c7ed6", weight: 4 } }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [30, 30] });

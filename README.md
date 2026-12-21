@@ -35,7 +35,7 @@ Postman: import `postman/`, run the 8 requests in order, and open the **Visualiz
 | `summary` | `total_cost_usd` (sum of stops), `number_of_stops`, gallons: `start` + `purchased` − `burned` = `end` |
 | `meta` | `cached`, `routing_api_calls`, `geocoding_api_calls`, `timings_ms` per stage, `dataset_version` |
 
-Docs: http://localhost:8000/api/docs/ (Swagger) · Map: `/map?start=…&finish=…`
+Docs: http://localhost:8000/api/docs/ (Swagger) · Map: `/map?start=…&finish=…` (Esri tiles, no key; set `CARTO_BASEMAPS_API_KEY` in `.env` for CARTO tiles)
 
 Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json`:
 
@@ -122,4 +122,4 @@ I built this with Claude Code. [`CLAUDE.md`](CLAUDE.md) and [`.claude/skills/`](
 
 ## Attribution
 
-Routing: [OSRM](https://project-osrm.org/) (data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors) · Map tiles © Esri · Places: [GeoNames](https://www.geonames.org/) (CC BY 4.0) · State outlines: US Census Bureau · Map: [Leaflet](https://leafletjs.com/). Details in [data/SOURCES.md](data/SOURCES.md).
+Routing: [OSRM](https://project-osrm.org/) (data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors) · Map tiles © Esri, or © [CARTO](https://carto.com/attributions) with a key · Places: [GeoNames](https://www.geonames.org/) (CC BY 4.0) · State outlines: US Census Bureau · Map: [Leaflet](https://leafletjs.com/). Details in [data/SOURCES.md](data/SOURCES.md).

@@ -119,6 +119,10 @@ NOMINATIM_BASE_URL = env.str("NOMINATIM_BASE_URL", default="https://nominatim.op
 NOMINATIM_ENABLED = env.bool("NOMINATIM_ENABLED", default=True)
 ROUTE_CACHE_TTL_S = env.int("ROUTE_CACHE_TTL_S", default=24 * 60 * 60)
 
+# Optional. With a free CARTO Basemaps key the map uses CARTO tiles; without one it uses
+# Esri's keyless World Street Map, so the app always runs with no key.
+CARTO_BASEMAPS_API_KEY = env.str("CARTO_BASEMAPS_API_KEY", default="")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
