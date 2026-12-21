@@ -17,6 +17,7 @@ dependencies = [
     "whitenoise>=6.12.0",
     "redis>=8.2.1",
     "psycopg[binary]>=3.3.10",
+    "orjson>=3.13.0",
 ]
 
 [dependency-groups]
