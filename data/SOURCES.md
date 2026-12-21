@@ -8,3 +8,5 @@
 | `us_states.geojson` | [US Census cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/carto-boundary-file.html), states 1:20m, 2024 | Public domain |
 
 At request time the API also uses [OSRM](https://project-osrm.org/) for routing (OpenStreetMap data, © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)). It uses Nominatim only as a fallback for addresses.
+
+Map tiles on the `/map` page and in the Postman Visualizer come from Esri's World Street Map (free, no key).
