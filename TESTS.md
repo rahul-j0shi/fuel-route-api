@@ -51,6 +51,16 @@ The property and random-input tests run hundreds of generated cases each; the co
 | `test_detour_is_twice_the_offset_times_the_road_factor` | Detour = 2 × offset × 1.3 |
 | `test_stations_outside_the_corridor_are_left_out` | More than 10 mi off route, or past the ends |
 | `test_stations_come_back_in_route_order`, `test_a_station_just_before_the_start_maps_to_mile_zero`, `test_empty_station_table_gives_no_candidates` | Ordering and edges |
+| `test_polyline_decoder_matches_the_reference_library_on_a_real_route`, `..._round_trips_random_points`, `..._handles_an_empty_string` | The fast NumPy decoder gives the same points as the `polyline` package |
+
+**Speed plumbing** (`test_warmup.py`, `test_renderers.py`)
+
+| Test | Proves |
+|---|---|
+| `test_warm_up_loads_stations_so_the_first_request_does_not` | Startup does the slow loading, not the first request |
+| `test_warm_up_opens_the_osrm_connection_without_a_routing_call` | The OSRM connection is opened with a HEAD request, not a route |
+| `test_warm_up_does_not_fail_when_stations_are_not_loaded_yet`, `test_warm_up_ignores_an_unreachable_osrm` | Startup never fails because of data or OSRM |
+| `test_orjson_renderer_gives_the_same_json_as_the_standard_renderer`, `..._returns_an_empty_body_for_no_data` | The faster JSON encoder changes nothing in the output |
 
 **OSRM client** (`test_osrm_client.py`)
 
@@ -125,6 +135,6 @@ Rule: every response is a 200 plan or a deliberate problem+json error. **Never a
 | `test_odd_query_strings_never_crash_the_api` (7) | Missing, repeated, extra and broken parameters |
 | `test_any_osrm_failure_becomes_a_clear_error` (14) | Refused, timed out, dropped connections; truncated, binary or empty bodies; 301 / 403 / 429 / 500 / 503 |
 | `test_any_nominatim_failure_becomes_a_clear_error` (6) | Same for the geocoder |
-| `test_many_parallel_identical_requests_all_succeed_with_the_same_answer` | 48 requests across 16 threads |
+| `test_many_parallel_identical_requests_share_one_routing_call` | 48 identical requests across 16 threads: one OSRM call, the same answer for all |
 
 Bugs these tests found and fixed: a long detour hiding a near station; `?format=xml` returning 404; unreadable geocoder replies returning 500.
