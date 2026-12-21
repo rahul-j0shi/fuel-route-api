@@ -77,7 +77,8 @@ Measured through Docker (gunicorn, Postgres, Redis) against the free public OSRM
 | Same trip again (cached) | **4.6 ms** p50 · 10.5 ms p99 |
 | New trip: our own work | **19–42 ms** (any length, coast to coast included) |
 | New trip: total | OSRM time + our work: 0.4–1.8 s, almost all of it OSRM |
-| Under load (12 workers, 32 at once) | 178 new trips/s · never a 500, even with OSRM failing 30% of the time |
+| Under load, cached (50 at once, `hey`) | **1,490 req/s** · p50 18.5 ms · p99 96 ms · 5,000/5,000 OK |
+| Under load, new trips (32 at once) | 178 trips/s · never a 500, even with OSRM failing 30% of the time |
 
 The rest is OSRM's public server. Self-hosting OSRM (`OSRM_BASE_URL`) brings a route to ~10 ms.
 Run it yourself: `uv run python scripts/benchmark.py` (single trips) or `scripts/load_test.py` (load).
