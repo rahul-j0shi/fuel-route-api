@@ -197,8 +197,16 @@ def _not_found_message(text: str) -> str:
 
 
 def _suggestions(text: str) -> list[str]:
-    city = normalize_place_name(text.split(",")[0])
+    """Return up to 3 close place names. Searches only the given state when there is one."""
+    city_text, _, state_text = text.rpartition(",")
+    state = _parse_state(state_text) if city_text else None
+    city = normalize_place_name(city_text or text)
     index = _place_index()
+    if state is not None:
+        names = difflib.get_close_matches(
+            city, index.names_by_state.get(state, []), n=3, cutoff=0.8
+        )
+        return [index.by_name_and_state[(name, state)].place.label for name in names]
     names = difflib.get_close_matches(city, index.by_name.keys(), n=3, cutoff=0.8)
     return [index.by_name[name][0].place.label for name in names]
 
@@ -220,6 +228,7 @@ def state_at(lat: float, lon: float) -> str | None:
 class _PlaceIndex:
     by_name_and_state: dict[tuple[str, str], _PlaceRecord]
     by_name: dict[str, list[_PlaceRecord]]  # biggest population first
+    names_by_state: dict[str, list[str]]  # for fast "did you mean" within one state
 
 
 @functools.cache
@@ -233,9 +242,12 @@ def _place_index() -> _PlaceIndex:
             name = normalize_place_name(row["name"])
             by_name_and_state[(name, row["state"])] = record
             by_name[name].append(record)
+    names_by_state: dict[str, list[str]] = defaultdict(list)
+    for name, state in by_name_and_state:
+        names_by_state[state].append(name)
     for records in by_name.values():
         records.sort(key=lambda record: record.population, reverse=True)
-    return _PlaceIndex(by_name_and_state, dict(by_name))
+    return _PlaceIndex(by_name_and_state, dict(by_name), dict(names_by_state))
 
 
 @functools.cache

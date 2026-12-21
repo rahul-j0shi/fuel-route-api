@@ -29,9 +29,10 @@ SAME_PLACE_MILES = 1.0
 # Concurrent identical requests: one computes, the rest wait up to this long for its answer.
 SINGLE_FLIGHT_LOCK_S = 20
 SINGLE_FLIGHT_POLL_S = 0.02
-# About 100 m. Keeps the returned line light (a few thousand points coast to coast)
-# while looking the same on a map. Planning always uses the full route.
-GEOMETRY_SIMPLIFY_DEGREES = 0.001
+# About 550 m. Keeps the returned line light (about 600 points and 4.5 KB gzipped coast to
+# coast, instead of 35,000 points) and looks the same on a route map. Planning always uses
+# the full route.
+GEOMETRY_SIMPLIFY_DEGREES = 0.005
 
 
 @dataclass(frozen=True, slots=True)
