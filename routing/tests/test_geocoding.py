@@ -1,7 +1,6 @@
 import httpx
 import pytest
 import respx
-from django.core.cache import cache
 from django.test import override_settings
 
 from routing.exceptions import (
@@ -13,11 +12,6 @@ from routing.exceptions import (
 from routing.geocoding import normalize_place_name, resolve_place, state_at
 
 NOMINATIM_SEARCH = "https://nominatim.openstreetmap.org/search"
-
-
-@pytest.fixture(autouse=True)
-def clear_cache() -> None:
-    cache.clear()
 
 
 @pytest.mark.parametrize(
