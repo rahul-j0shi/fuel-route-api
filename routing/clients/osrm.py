@@ -25,7 +25,9 @@ NO_ROUTE_CODES = {"NoRoute", "NoSegment"}
 # connection cut a coast-to-coast call from about 1.7 s to about 0.6 s in our tests.
 _client = httpx.Client(
     headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"},
-    timeout=httpx.Timeout(10.0, connect=3.0),
+    # The slowest real coast-to-coast answer we measured took 1.8 s. 5 s leaves room and caps
+    # the worst case when OSRM hangs.
+    timeout=httpx.Timeout(5.0, connect=3.0),
 )
 
 
