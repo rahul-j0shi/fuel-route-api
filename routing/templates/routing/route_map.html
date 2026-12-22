@@ -45,7 +45,7 @@
     // Esri's World Street Map: free, and needs no key.
     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
       maxZoom: 19,
-      attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors",
+      attribution: "Route: OSRM, &copy; OpenStreetMap contributors | Tiles &copy; Esri &mdash; Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors",
     }).addTo(map);
 
     const line = L.geoJSON(plan.route.geometry, { style: { color: "#1c7ed6", weight: 4 } }).addTo(map);

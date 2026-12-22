@@ -15,7 +15,7 @@ Hard limits:
 - Deep detail (proofs, algorithm walkthroughs, data notes) belongs in module docstrings and tests. The README links to them in one line.
 - If a section doesn't help the reviewer run, call, or judge the API, cut it.
 
-Order: run first, explain second. Title and one headline result → Run it → Try it → What you get back (with the error table) → How it meets the brief → How it works → Speed → Tests → Assumptions and limits → data credits.
+Order: run first, explain second. Title and one headline result → Run it → Try it → What you get back → How it meets the brief → How it works → Speed → Assumptions and limits → Errors → Tests → Built with AI → data credits.
 
 Every number in the README comes from a run of the current code (`scripts/benchmark.py`, `pytest`, or a real response). Measure again after a change that can move them.
 

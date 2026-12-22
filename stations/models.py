@@ -12,7 +12,7 @@ class LocationPrecision(models.TextChoices):
 
 
 class FuelStation(models.Model):
-    """A truck stop and its diesel price.
+    """A truck stop and its fuel price.
 
     Coordinates are found once, offline, by `build_station_geodata`. They are never
     looked up while serving a request.
