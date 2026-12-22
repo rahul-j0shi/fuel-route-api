@@ -11,7 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from routing.engine.types import Place
+from routing.engine.types import FuelStop, Place
 from routing.services import RoutePlan, plan_route
 
 CENTS = Decimal("0.01")
@@ -45,6 +45,16 @@ class FuelStopOutputSerializer(serializers.Serializer):
     cost_usd = serializers.FloatField()
 
 
+class StartFillOutputSerializer(serializers.Serializer):
+    price_from_station = StationOutputSerializer(
+        help_text="The nearest listed station; its price is used for the fuel bought at the start"
+    )
+    price_from_station_miles = serializers.FloatField(help_text="Straight-line miles from start")
+    price_per_gallon_usd = serializers.FloatField()
+    gallons_purchased = serializers.FloatField()
+    cost_usd = serializers.FloatField()
+
+
 class RouteOutputSerializer(serializers.Serializer):
     distance_miles = serializers.FloatField()
     geometry = serializers.JSONField(help_text="GeoJSON LineString, simplified for display")
@@ -52,7 +62,9 @@ class RouteOutputSerializer(serializers.Serializer):
 
 
 class SummaryOutputSerializer(serializers.Serializer):
-    total_cost_usd = serializers.FloatField(help_text="Sum of the stop costs, in USD")
+    total_cost_usd = serializers.FloatField(
+        help_text="Start fill plus every stop, in USD: all the fuel the trip burns"
+    )
     number_of_stops = serializers.IntegerField()
     gallons_start = serializers.FloatField()
     gallons_purchased = serializers.FloatField()
@@ -71,7 +83,7 @@ class RoutePlanApi(APIView):
 
     class InputSerializer(serializers.Serializer):
         start = serializers.CharField(
-            max_length=200, help_text="'City, ST', 'City, State', 'lat,lon' or an address"
+            max_length=200, help_text="'City, ST', 'City, State', 'lat,lon' or a big US city"
         )
         finish = serializers.CharField(max_length=200, help_text="Same formats as start")
 
@@ -79,6 +91,7 @@ class RoutePlanApi(APIView):
         start = PlaceOutputSerializer()
         finish = PlaceOutputSerializer()
         route = RouteOutputSerializer()
+        start_fill = StartFillOutputSerializer()
         fuel_stops = FuelStopOutputSerializer(many=True)
         summary = SummaryOutputSerializer()
         meta = MetaOutputSerializer()
@@ -117,10 +130,12 @@ class RoutePlanApi(APIView):
 def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
     """Shape a plan for output. All rounding happens here, and only here.
 
-    `total_cost_usd` is the sum of the rounded stop costs, so the numbers always add up.
+    The plan's first stop is the fuel bought at the start; the rest are stops on the way.
+    `total_cost_usd` is the sum of the rounded costs, so the numbers always add up.
     """
     fuel = plan.fuel_plan
-    stop_costs = [_cents(stop.cost_usd) for stop in fuel.stops]
+    costs = [_cents(stop.cost_usd) for stop in fuel.stops]
+    start_fill, *stops = fuel.stops
     return {
         "start": _place(plan.start_query, plan.start),
         "finish": _place(plan.finish_query, plan.finish),
@@ -129,29 +144,28 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
             "geometry": {"type": "LineString", "coordinates": plan.geometry_lon_lat},
             "map_url": map_url,
         },
+        "start_fill": {
+            "price_from_station": _station(start_fill),
+            "price_from_station_miles": round(plan.start_fill_source_miles, 1),
+            "price_per_gallon_usd": round(start_fill.station.station.price_per_gallon_usd, 3),
+            "gallons_purchased": round(start_fill.gallons_purchased, 2),
+            "cost_usd": float(costs[0]),
+        },
         "fuel_stops": [
             {
                 "sequence": index,
-                "station": {
-                    "opis_id": stop.station.station.opis_id,
-                    "name": stop.station.station.name,
-                    "address": stop.station.station.address,
-                    "city": stop.station.station.city,
-                    "state": stop.station.station.state,
-                    "lat": stop.station.station.lat,
-                    "lon": stop.station.station.lon,
-                },
+                "station": _station(stop),
                 "route_mile": round(stop.station.route_mile, 1),
                 "detour_miles": round(stop.station.detour_miles, 1),
                 "price_per_gallon_usd": round(stop.station.station.price_per_gallon_usd, 3),
                 "gallons_purchased": round(stop.gallons_purchased, 2),
                 "cost_usd": float(cost),
             }
-            for index, (stop, cost) in enumerate(zip(fuel.stops, stop_costs, strict=True), start=1)
+            for index, (stop, cost) in enumerate(zip(stops, costs[1:], strict=True), start=1)
         ],
         "summary": {
-            "total_cost_usd": float(sum(stop_costs, Decimal("0"))),
-            "number_of_stops": len(fuel.stops),
+            "total_cost_usd": float(sum(costs, Decimal("0"))),
+            "number_of_stops": len(stops),
             "gallons_start": round(fuel.gallons_start, 2),
             "gallons_purchased": round(fuel.gallons_purchased, 2),
             "gallons_burned": round(fuel.gallons_burned, 2),
@@ -162,6 +176,19 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
             "routing_api_calls": plan.routing_api_calls,
             "timings_ms": plan.timings_ms,
         },
+    }
+
+
+def _station(stop: FuelStop) -> dict[str, Any]:
+    station = stop.station.station
+    return {
+        "opis_id": station.opis_id,
+        "name": station.name,
+        "address": station.address,
+        "city": station.city,
+        "state": station.state,
+        "lat": station.lat,
+        "lon": station.lon,
     }
 
 

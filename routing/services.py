@@ -17,7 +17,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from routing.clients.osrm import fetch_route
-from routing.engine.corridor import add_start_pump, find_corridor_stations
+from routing.engine.corridor import find_corridor_stations, find_start_fill
 from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.geo import haversine_miles
 from routing.engine.types import FuelPlan, Place, StationTable
@@ -44,7 +44,8 @@ class RoutePlan:
     finish: Place
     distance_miles: float
     geometry_lon_lat: tuple[tuple[float, float], ...]  # simplified, in GeoJSON (lon, lat) order
-    fuel_plan: FuelPlan
+    fuel_plan: FuelPlan  # the first stop is the start fill, at route mile 0
+    start_fill_source_miles: float  # how far the station that prices the start fill is
     routing_api_calls: int
     timings_ms: dict[str, float]
     cached: bool = False
@@ -120,13 +121,15 @@ def _compute_plan(
         route = fetch_route(start, finish)
 
     with timer.stage("corridor"):
-        candidates = add_start_pump(find_corridor_stations(route, table))
+        candidates = [find_start_fill(table, start), *find_corridor_stations(route, table)]
 
     with timer.stage("optimize"):
         fuel_plan = optimize_fuel_stops(candidates, route.distance_miles)
 
     with timer.stage("geometry"):
         geometry = _simplify_geometry(route.points)
+
+    price_source = fuel_plan.stops[0].station.station
 
     return RoutePlan(
         start_query=start_query,
@@ -136,6 +139,7 @@ def _compute_plan(
         distance_miles=route.distance_miles,
         geometry_lon_lat=geometry,
         fuel_plan=fuel_plan,
+        start_fill_source_miles=_miles_between(start, price_source.lat, price_source.lon),
         routing_api_calls=1,
         timings_ms=timer.finish(),
     )
@@ -147,13 +151,14 @@ def _cache_key(start: Place, finish: Place, dataset_version: str) -> str:
     return f"route-plan:{CACHE_FORMAT_VERSION}:{dataset_version}:{digest}"
 
 
-def _check_not_same_place(start: Place, finish: Place) -> None:
-    miles = float(
-        haversine_miles(
-            np.array(start.lat), np.array(start.lon), np.array(finish.lat), np.array(finish.lon)
-        )
+def _miles_between(place: Place, lat: float, lon: float) -> float:
+    return float(
+        haversine_miles(np.array(place.lat), np.array(place.lon), np.array(lat), np.array(lon))
     )
-    if miles < SAME_PLACE_MILES:
+
+
+def _check_not_same_place(start: Place, finish: Place) -> None:
+    if _miles_between(start, finish.lat, finish.lon) < SAME_PLACE_MILES:
         raise InvalidQueryError(
             f"Start and finish are the same place ({start.label}). Pick two different places."
         )

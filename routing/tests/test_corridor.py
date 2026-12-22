@@ -1,11 +1,9 @@
 import numpy as np
 import pytest
 
-from routing.engine.corridor import add_start_pump, find_corridor_stations
+from routing.engine.corridor import find_corridor_stations, find_start_fill
 from routing.engine.geo import haversine_miles
-from routing.engine.types import Route, Station, StationTable
-from routing.exceptions import InfeasibleRouteError
-from routing.tests.station_factory import corridor_station
+from routing.engine.types import Place, Route, Station, StationTable
 
 MILES_PER_DEGREE_LAT = 69.05
 
@@ -81,18 +79,34 @@ def test_empty_station_table_gives_no_candidates() -> None:
     assert find_corridor_stations(east_west_route(), table()) == []
 
 
-def test_start_pump_is_the_cheapest_station_near_the_start_moved_to_mile_zero() -> None:
-    cheap_nearby = corridor_station(4.0, 3.10, detour_miles=6.0)  # 4 + 3 = 7 road miles away
-    stations = [corridor_station(1.0, 3.50), cheap_nearby, corridor_station(30.0, 2.00)]
+def priced_table(*stations: tuple[float, float, float]) -> StationTable:
+    """Stations as (lat, lon, price)."""
+    rows = tuple(
+        Station(i, f"S{i}", "I-80", "Town", "NE", lat, lon, price)
+        for i, (lat, lon, price) in enumerate(stations)
+    )
+    return StationTable(
+        stations=rows,
+        lat=np.array([s.lat for s in rows]),
+        lon=np.array([s.lon for s in rows]),
+        dataset_version="test",
+    )
 
-    [pump, *rest] = add_start_pump(stations)
 
-    assert pump.station == cheap_nearby.station
-    assert (pump.route_mile, pump.detour_miles) == (0.0, 0.0)
-    assert rest == stations
+def test_start_fill_is_priced_at_the_nearest_station_and_added_at_mile_zero() -> None:
+    start = Place("Start", "NE", 40.0, -100.0)
+    near_but_pricey = (40.0, -99.9, 3.80)  # about 5 miles away
+    far_but_cheap = (40.0, -99.0, 2.90)  # about 53 miles away
+
+    fill = find_start_fill(priced_table(far_but_cheap, near_but_pricey), start)
+
+    assert fill.station.price_per_gallon_usd == 3.80
+    assert (fill.route_mile, fill.detour_miles) == (0.0, 0.0)
 
 
-def test_no_station_near_the_start_raises_infeasible_route_error() -> None:
-    # 8 route miles plus a 3-mile one-way detour is 11 miles, past the 10-mile limit.
-    with pytest.raises(InfeasibleRouteError, match="within 10 miles of the start"):
-        add_start_pump([corridor_station(8.0, 3.0, detour_miles=6.0), corridor_station(40.0, 3.0)])
+def test_start_fill_takes_the_cheapest_of_stations_at_the_same_nearest_spot() -> None:
+    start = Place("Start", "NE", 40.0, -100.0)
+
+    fill = find_start_fill(priced_table((40.0, -99.9, 3.80), (40.0, -99.9, 3.20)), start)
+
+    assert fill.station.price_per_gallon_usd == 3.20

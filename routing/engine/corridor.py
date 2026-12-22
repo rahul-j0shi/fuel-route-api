@@ -2,22 +2,20 @@
 
 Each station near the route gets a route mile (how far along the route its nearest point
 is) and a detour (extra road miles to reach it and come back). Pure Python, no Django.
-
-The truck starts with an empty tank, so `add_start_pump` picks where it fills up first.
 """
 
 import numpy as np
 from scipy.spatial import cKDTree
 
-from routing.constants import (
-    CORRIDOR_MILES,
-    DETOUR_ROAD_FACTOR,
-    ROUTE_SAMPLE_SPACING_MILES,
-    START_PUMP_MILES,
+from routing.constants import CORRIDOR_MILES, DETOUR_ROAD_FACTOR, ROUTE_SAMPLE_SPACING_MILES
+from routing.engine.geo import (
+    chord_to_miles,
+    haversine_miles,
+    miles_to_chord,
+    resample_route,
+    to_unit_vectors,
 )
-from routing.engine.geo import chord_to_miles, miles_to_chord, resample_route, to_unit_vectors
-from routing.engine.types import CorridorStation, Route, StationTable
-from routing.exceptions import InfeasibleRouteError
+from routing.engine.types import CorridorStation, Place, Route, StationTable
 
 MILES_PER_DEGREE_LAT = 69.0
 
@@ -71,27 +69,22 @@ def find_corridor_stations(
     return corridor
 
 
-def add_start_pump(
-    corridor: list[CorridorStation], *, start_pump_miles: float = START_PUMP_MILES
-) -> list[CorridorStation]:
-    """Return the corridor with the truck's first fill-up added at route mile 0.
+def find_start_fill(table: StationTable, start: Place) -> CorridorStation:
+    """Return where the truck's first fuel is priced, as a stop at route mile 0.
 
-    The truck starts empty, so it fills up at the cheapest station within `start_pump_miles`
-    road miles of the start. That station is treated as if it were at the start, with no
-    detour: the short drive to it is the one bit of fuel the total does not count.
-
-    Raises:
-        InfeasibleRouteError: No station is close enough to the start.
+    The truck starts with an empty tank and buys its first fuel at the start. The price file
+    lists truck stops, not every station, so that fuel is priced at the nearest listed
+    station (the cheapest one, if several share that spot). The stop has no detour.
     """
-    nearby = [s for s in corridor if s.route_mile + s.detour_miles / 2 <= start_pump_miles]
-    if not nearby:
-        next_mile = corridor[0].route_mile if corridor else None
-        raise InfeasibleRouteError(
-            f"No fuel station within {start_pump_miles:.0f} miles of the start. The truck "
-            "starts with an empty tank, so it must fill up near the start. "
-            "Try a start in or near a town.",
-            gap_start_mile=0.0,
-            gap_end_mile=None if next_mile is None else round(next_mile, 1),
-        )
-    cheapest = min(nearby, key=lambda s: (s.station.price_per_gallon_usd, s.station.opis_id))
-    return [CorridorStation(cheapest.station, route_mile=0.0, detour_miles=0.0), *corridor]
+    miles = haversine_miles(
+        np.full(table.lat.shape, start.lat),
+        np.full(table.lon.shape, start.lon),
+        table.lat,
+        table.lon,
+    )
+    nearest = np.flatnonzero(miles == miles.min())
+    station = min(
+        (table.stations[i] for i in nearest),
+        key=lambda s: (s.price_per_gallon_usd, s.opis_id),
+    )
+    return CorridorStation(station, route_mile=0.0, detour_miles=0.0)
