@@ -24,8 +24,7 @@ django.setup()
 from django.core.cache import cache  # noqa: E402
 from django.test import Client  # noqa: E402
 
-from routing.geocoding import resolve_place  # noqa: E402
-from routing.selectors import get_station_table  # noqa: E402
+from routing.warmup import warm_up  # noqa: E402
 
 ROUTES = [
     ("New York, NY", "Los Angeles, CA"),
@@ -47,8 +46,7 @@ def main() -> None:
     repeats = parser.parse_args().repeats
 
     client = Client(HTTP_HOST="localhost")
-    get_station_table()  # load once, as a running server would before its first request
-    resolve_place("Dallas, TX")
+    warm_up()  # load everything once, as the server does before its first request
 
     print("| Route | Miles | Stops | Cold total | OSRM | Our compute | Cached p50 | Cached p95 |")
     print("|---|---|---|---|---|---|---|---|")
