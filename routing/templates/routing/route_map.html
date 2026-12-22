@@ -15,6 +15,7 @@
     .panel h1 { font-size: 15px; margin: 0 0 6px; }
     .panel dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; }
     .panel dt { color: #52606d; } .panel dd { margin: 0; text-align: right; font-weight: 600; }
+    .note { margin: 8px 0 0; color: #52606d; font-size: 12px; }
     .stop { background: #0b7285; color: #fff; border-radius: 50%; width: 24px; height: 24px;
             line-height: 24px; text-align: center; font-weight: 700; border: 2px solid #fff; }
     .error { max-width: 520px; margin: 15vh auto; padding: 0 16px; }
@@ -31,18 +32,20 @@
       <dt>Fuel cost</dt><dd>${{ plan.summary.total_cost_usd }}</dd>
       <dt>Gallons bought</dt><dd>{{ plan.summary.gallons_purchased }}</dd>
     </dl>
+    <p class="note">Stations are shown at their city's centre, not at the exact exit.</p>
   </div>
   {{ plan|json_script:"plan-data" }}
-  {{ tiles|json_script:"tiles-data" }}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
           integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g=="
           crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script>
     const plan = JSON.parse(document.getElementById("plan-data").textContent);
     const map = L.map("map");
-    // CARTO if a key is configured, otherwise Esri (no key). Chosen in views.map_tiles().
-    const tiles = JSON.parse(document.getElementById("tiles-data").textContent);
-    L.tileLayer(tiles.url, { maxZoom: 19, attribution: tiles.attribution }).addTo(map);
+    // Esri's World Street Map: free, and needs no key.
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors",
+    }).addTo(map);
 
     const line = L.geoJSON(plan.route.geometry, { style: { color: "#1c7ed6", weight: 4 } }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [30, 30] });

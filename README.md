@@ -102,4 +102,4 @@ Built with Claude Code, following the rules in [`CLAUDE.md`](CLAUDE.md) and [`.c
 
 ---
 
-Data: OSRM / © OpenStreetMap contributors · GeoNames (CC BY 4.0) · US Census · Map tiles © Esri or CARTO. See [data/SOURCES.md](data/SOURCES.md).
+Data: OSRM / © OpenStreetMap contributors · GeoNames (CC BY 4.0) · US Census · Map tiles © Esri. See [data/SOURCES.md](data/SOURCES.md).

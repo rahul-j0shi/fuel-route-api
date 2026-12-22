@@ -117,10 +117,6 @@ SPECTACULAR_SETTINGS = {
 OSRM_BASE_URL = env.str("OSRM_BASE_URL", default="https://router.project-osrm.org")
 ROUTE_CACHE_TTL_S = env.int("ROUTE_CACHE_TTL_S", default=24 * 60 * 60)
 
-# Optional. With a free CARTO Basemaps key the map uses CARTO tiles; without one it uses
-# Esri's keyless World Street Map, so the app always runs with no key.
-CARTO_BASEMAPS_API_KEY = env.str("CARTO_BASEMAPS_API_KEY", default="")
-
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

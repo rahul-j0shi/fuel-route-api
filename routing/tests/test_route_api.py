@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from django.test import Client, override_settings
+from django.test import Client
 
 from routing.tests.conftest import OSRM_ROUTE_URL
 from stations.models import FuelStation
@@ -241,21 +241,10 @@ def test_openapi_schema_and_swagger_docs_load(client: Client) -> None:
     assert client.get("/api/docs/").status_code == 200
 
 
-@override_settings(CARTO_BASEMAPS_API_KEY="")
-def test_map_page_uses_keyless_esri_tiles_by_default(
+def test_map_page_uses_keyless_esri_tiles_and_says_where_stations_are_shown(
     client: Client, stations: None, new_york_route: respx.Route
 ) -> None:
     response = client.get("/map", {"start": "New York, NY", "finish": "Los Angeles, CA"})
 
     assert b"arcgisonline.com" in response.content
-    assert b"cartocdn.com" not in response.content
-
-
-@override_settings(CARTO_BASEMAPS_API_KEY="test-key")
-def test_map_page_uses_carto_tiles_when_a_key_is_set(
-    client: Client, stations: None, new_york_route: respx.Route
-) -> None:
-    response = client.get("/map", {"start": "New York, NY", "finish": "Los Angeles, CA"})
-
-    assert b"cartocdn.com" in response.content
-    assert b"key=test-key" in response.content
+    assert b"city's centre" in response.content

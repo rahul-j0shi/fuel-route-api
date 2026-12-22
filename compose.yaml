@@ -9,7 +9,6 @@ services:
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       DATABASE_URL: postgres://fuel:fuel@db:5432/fuel
       CACHE_URL: redis://cache:6379/0
-      CARTO_BASEMAPS_API_KEY: ${CARTO_BASEMAPS_API_KEY:-}  # optional, read from your local .env
       OSRM_BASE_URL: ${OSRM_BASE_URL:-https://router.project-osrm.org}
     extra_hosts: ["host.docker.internal:host-gateway"]  # lets load tests reach a local fake OSRM
     depends_on:
