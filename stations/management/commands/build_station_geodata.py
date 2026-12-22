@@ -1,6 +1,7 @@
 """Build the committed data files from the raw price CSV. Run once, offline.
 
-Reads `data/fuel-prices.csv` and public gazetteers, and writes:
+Reads `data/fuel-prices.csv` (never changed), the GeoNames place list and the US Census lists
+of towns and states, and writes:
 - `data/stations.csv`: one row per US station, with a mean price and coordinates
 - `data/places.csv.gz`: US places used to resolve "City, ST" inputs without a network call
 - `data/us_states.geojson`: state outlines used to check that a "lat,lon" input is in the USA
@@ -10,27 +11,36 @@ The API never runs it. Reviewers only need `load_stations`.
 """
 
 import csv
-import difflib
 import gzip
 import json
+import re
 import time
 import zipfile
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
+from routing.engine.geo import haversine_miles
 from routing.geocoding import normalize_place_name
 
 DATA_DIR = Path(settings.BASE_DIR) / "data"
 CACHE_DIR = Path(settings.BASE_DIR) / ".cache"
 GEONAMES_US_URL = "https://download.geonames.org/export/dump/US.zip"
-STATE_SHAPES_URL = "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_state_20m.zip"
+CENSUS_TOWNS_URL = (
+    "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/"
+    "2024_Gaz_place_national.zip"
+)
+# The 1:5,000,000 outlines. The smaller 1:20,000,000 file leaves out coast towns such as
+# Encinitas, CA and puts Windsor, Ontario in Michigan.
+STATE_SHAPES_NAME = "cb_2024_us_state_5m"
+STATE_SHAPES_URL = f"https://www2.census.gov/geo/tiger/GENZ2024/shp/{STATE_SHAPES_NAME}.zip"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "fuel-route-api/1.0 (assessment build script)"
 
@@ -41,17 +51,56 @@ US_STATES = {
     "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT",
     "VT", "VA", "WA", "WV", "WI", "WY",
 }  # fmt: skip
-FUZZY_MATCH_CUTOFF = 0.9
-# Big cities also get their common alternate names ("New York" for "New York City").
-ALTERNATE_NAME_MIN_POPULATION = 50_000
-# Price-file towns the gazetteer knows under another name (checked by hand).
+# Census codes for a real borough, city, town or village (not a statistical area).
+CENSUS_TOWN_TYPES = {"21", "25", "43", "47"}
+# How far a GeoNames place may be from the Census centre of the same town. San Francisco needs
+# 34 miles, because its city limits include islands far out at sea.
+SAME_TOWN_MILES = 40.0
+# Same-name places closer than this are treated as one town.
+SAME_SPOT_MILES = 10.0
+# (name, state) -> the name GeoNames uses. Checked by hand.
 CITY_ALIASES = {
+    ("Alburgh", "VT"): "Alburg",
     ("Hot Springs National Park", "AR"): "Hot Springs",
+    ("New York", "NY"): "New York City",
+    ("NYC", "NY"): "New York City",
     ("Pueblo Of Acoma", "NM"): "Acoma Pueblo",
 }
-# Towns the gazetteer lists only as a township, placed by hand from GeoNames.
+# Towns where the sources cannot settle which same-name place is meant, or pick the wrong one.
+# Each position was chosen by hand: the place that best fits the highways in the address of the
+# stations there (in the comment). Positions are from GeoNames.
 MANUAL_CITY_CENTRES = {
+    ("Antioch", "TN"): (36.06006, -86.67222),  # I-24, exit 62
+    ("Baker", "FL"): (30.79713, -86.68134),  # SR-4
+    ("Cedar Creek", "TX"): (30.08716, -97.50083),  # SR-71
+    ("Cedar Grove", "TN"): (35.81701, -88.59561),  # I-40, exit 101 & SR-104
+    ("Chesterfield", "VA"): (37.37709, -77.50582),  # SR-10 & SR-145
+    ("Cottondale", "AL"): (33.18956, -87.45167),  # I-20/I-59, exit 77
     ("Crescent", "PA"): (40.5561, -80.2211),  # Crescent Township, on SR-51
+    ("Denmark", "TN"): (35.53285, -89.00395),  # I-40, exit 68 & SR-138
+    ("Evergreen", "NC"): (34.40822, -78.90169),  # SR-242
+    ("Fortson", "GA"): (32.60708, -84.93715),  # I-185, exit 19 & SR-315
+    ("Henrico", "VA"): (37.45771, -77.29646),  # Henrico County: I-295, exit 22A & I-64, exit 197A
+    ("Holladay", "TN"): (35.87062, -88.14587),  # I-40, exit 126 & US-641
+    ("Irvington", "AL"): (30.50686, -88.23389),  # I-10, exit 10
+    ("Ivydale", "WV"): (38.53565, -81.03483),  # I-79, exit 40 & SR-16
+    ("Knoxville", "AL"): (32.99235, -87.79057),  # I-59/I-20, exit 52 & US-43
+    ("Liberty", "PA"): (41.55841, -77.10469),  # US-15 & SR-414
+    ("Mount Nebo", "WV"): (38.20011, -80.85121),  # US-19 & SR-129
+    ("Mount Pleasant", "MS"): (34.95593, -89.51591),  # US-72
+    ("Nottingham", "MD"): (39.364, -76.45218),  # SR-7 & SR-43
+    ("Pleasant Hill", "NC"): (36.5321, -77.53553),  # I-95, exit 180 & SR-48
+    ("Powhatan", "VA"): (37.54209, -77.91889),  # US-60
+    ("Prairie Hill", "TX"): (31.65517, -96.78888),  # SR-84 & FM-73
+    ("Rosedale", "VA"): (36.95928, -81.93124),  # US-19 & SR-80
+    ("Union Grove", "NC"): (36.02458, -80.86618),  # I-77, exit 65 & SR-901
+    ("Westover", "MD"): (38.12401, -75.70632),  # US-13
+    ("Wildwood", "GA"): (34.96341, -85.41107),  # I-24, exit 169
+    ("Willington", "CT"): (41.88955, -72.25934),  # Town of Willington: I-84, exit 71
+}
+# One station whose address does not fit the main town with its name.
+MANUAL_STATION_CENTRES = {
+    64713: (32.73485, -86.61804),  # I-65, exit 200: Enterprise in Chilton County, AL
 }
 PRICE_PLACES = Decimal("0.00001")
 
@@ -63,7 +112,9 @@ class GazetteerPlace:
     lat: float
     lon: float
     population: int
-    alternate_names: tuple[str, ...] = ()
+
+
+PlacesByName = dict[tuple[str, str], list[GazetteerPlace]]  # key: (normalized name, state)
 
 
 class Command(BaseCommand):
@@ -72,11 +123,15 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         CACHE_DIR.mkdir(exist_ok=True)
         places = read_geonames_places(download(GEONAMES_US_URL, "US.zip"))
-        stations, report = build_stations(DATA_DIR / "fuel-prices.csv", places)
+        towns = read_census_towns(download(CENSUS_TOWNS_URL, "census_towns.zip"))
+        locator = CityLocator(places, towns)
+        stations, report = build_stations(DATA_DIR / "fuel-prices.csv", locator)
 
         write_stations(DATA_DIR / "stations.csv", stations)
-        write_places(DATA_DIR / "places.csv.gz", places, stations)
-        write_state_shapes(DATA_DIR / "us_states.geojson", download(STATE_SHAPES_URL, "states.zip"))
+        write_places(DATA_DIR / "places.csv.gz", locator, stations)
+        write_state_shapes(
+            DATA_DIR / "us_states.geojson", download(STATE_SHAPES_URL, f"{STATE_SHAPES_NAME}.zip")
+        )
 
         for line in report:
             self.stdout.write(line)
@@ -103,31 +158,35 @@ def read_geonames_places(zip_path: Path) -> list[GazetteerPlace]:
             columns = line.decode("utf-8").rstrip("\n").split("\t")
             if columns[6] != "P" or columns[10] not in US_STATES:
                 continue
-            population = int(columns[14] or 0)
-            alternates = ()
-            if population >= ALTERNATE_NAME_MIN_POPULATION:
-                alternates = tuple(
-                    name
-                    for name in columns[3].split(",")
-                    if len(name) >= 3
-                    and name.replace(" ", "").replace("-", "").isascii()
-                    and name.replace(" ", "").replace("-", "").isalpha()
-                )
             places.append(
                 GazetteerPlace(
                     name=columns[1],
                     state=columns[10],
                     lat=float(columns[4]),
                     lon=float(columns[5]),
-                    population=population,
-                    alternate_names=alternates,
+                    population=int(columns[14] or 0),
                 )
             )
     return places
 
 
+def read_census_towns(zip_path: Path) -> list[GazetteerPlace]:
+    """Return every real US town with its official centre. The file has no population."""
+    with zipfile.ZipFile(zip_path) as archive:
+        text = archive.read("2024_Gaz_place_national.txt").decode("utf-8")
+    header, *lines = [[cell.strip() for cell in line.split("\t")] for line in text.splitlines()]
+    towns = []
+    for line in lines:
+        row = dict(zip(header, line, strict=True))
+        if row["LSAD"] in CENSUS_TOWN_TYPES and row["USPS"] in US_STATES:
+            name = re.sub(r" (borough|city|town|village)$", "", row["NAME"])
+            lat, lon = float(row["INTPTLAT"]), float(row["INTPTLONG"])
+            towns.append(GazetteerPlace(name, row["USPS"], lat, lon, population=0))
+    return towns
+
+
 def build_stations(
-    csv_path: Path, places: list[GazetteerPlace]
+    csv_path: Path, locator: "CityLocator"
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Clean the price file and give every US station coordinates.
 
@@ -145,12 +204,11 @@ def build_stations(
     for row in us_rows:
         rows_by_id[row["OPIS Truckstop ID"]].append(row)
 
-    locator = CityLocator(places)
     stations = []
     for opis_id, station_rows in rows_by_id.items():
         first = station_rows[0]
         prices = [Decimal(row["Retail Price"]) for row in station_rows]
-        location = locator.locate(first["City"], first["State"])
+        location = locator.locate(int(opis_id), first["City"], first["State"])
         if location is None:
             continue
         lat, lon, precision = location
@@ -185,49 +243,90 @@ def build_stations(
         f"IDs listed more than once ..... {len(repeated_ids)} "
         f"({repeated_with_new_price} with different prices; mean used)",
         f"Placed at city centre ......... {precision_counts['city']}",
-        f"Placed by close name match .... {precision_counts['city_fuzzy']}",
+        f"Placed by name without spaces . {precision_counts['city_fuzzy']}",
         f"Placed by geocoder ............ {precision_counts['geocoder']}",
         f"Not placed (left out) ......... {len(rows_by_id) - len(stations)}: {locator.unplaced}",
+        f"Towns that are a guess ........ {len(locator.guessed)}: {sorted(locator.guessed)}",
     ]
     return stations, report
+
+
+def group_by_name(places: list[GazetteerPlace]) -> PlacesByName:
+    groups: PlacesByName = defaultdict(list)
+    for place in places:
+        groups[(normalize_place_name(place.name), place.state)].append(place)
+    return groups
+
+
+def miles_between(a: GazetteerPlace, b: GazetteerPlace) -> float:
+    return float(
+        haversine_miles(np.array(a.lat), np.array(a.lon), np.array(b.lat), np.array(b.lon))
+    )
+
+
+def choose_main_place(
+    same_name: list[GazetteerPlace], towns: list[GazetteerPlace]
+) -> GazetteerPlace:
+    """Pick the place that a town name means, when a state has several with that name.
+
+    A real town in the Census list beats a hamlet or a city district, whatever population
+    GeoNames gives them. After that, the biggest population wins.
+    """
+    matches = []
+    for town in towns:
+        nearest = min(same_name, key=lambda place: miles_between(place, town), default=town)
+        is_same_town = miles_between(nearest, town) <= SAME_TOWN_MILES
+        matches.append(nearest if is_same_town else town)
+    return max(matches or same_name, key=lambda place: place.population)
 
 
 class CityLocator:
     """Find a city centre for a (city, state) pair, trying the most exact method first."""
 
-    def __init__(self, places: list[GazetteerPlace]) -> None:
-        self.by_name: dict[tuple[str, str], GazetteerPlace] = {}
+    def __init__(self, places: list[GazetteerPlace], towns: list[GazetteerPlace]) -> None:
+        self.places_by_name = group_by_name(places)
+        self.towns_by_name = group_by_name(towns)
+        self.main_places = {
+            key: choose_main_place(
+                self.places_by_name.get(key, []), self.towns_by_name.get(key, [])
+            )
+            for key in self.places_by_name.keys() | self.towns_by_name.keys()
+        }
+        for (alias, state), name in CITY_ALIASES.items():
+            place = self.main_places[(normalize_place_name(name), state)]
+            self.main_places[(normalize_place_name(alias), state)] = replace(place, name=alias)
         self.by_squashed_name: dict[tuple[str, str], GazetteerPlace] = {}
-        self.names_by_state: dict[str, list[str]] = defaultdict(list)
         # Visit small places first so a bigger place with the same name wins.
-        for place in sorted(places, key=lambda p: p.population):
-            name = normalize_place_name(place.name)
-            self.by_name[(name, place.state)] = place
-            self.by_squashed_name[(name.replace(" ", ""), place.state)] = place
-        for name, state in self.by_name:
-            self.names_by_state[state].append(name)
+        for (name, state), place in sorted(
+            self.main_places.items(), key=lambda item: (item[1].population, item[0])
+        ):
+            self.by_squashed_name[(name.replace(" ", ""), state)] = place
         self.unplaced: list[str] = []
+        self.guessed: set[str] = set()
 
-    def locate(self, city: str, state: str) -> tuple[float, float, str] | None:
-        if (city, state) in MANUAL_CITY_CENTRES:
-            lat, lon = MANUAL_CITY_CENTRES[(city, state)]
-            return lat, lon, "city"
-        name = normalize_place_name(CITY_ALIASES.get((city, state), city))
-        if place := self.by_name.get((name, state)):
+    def locate(self, opis_id: int, city: str, state: str) -> tuple[float, float, str] | None:
+        manual = MANUAL_STATION_CENTRES.get(opis_id) or MANUAL_CITY_CENTRES.get((city, state))
+        if manual:
+            return manual[0], manual[1], "city"
+        key = (normalize_place_name(city), state)
+        if place := self.main_places.get(key):
+            if self._is_guess(key, place):
+                self.guessed.add(f"{city}, {state}")
             return place.lat, place.lon, "city"
         # "Mc Calla" vs "McCalla", "La Place" vs "LaPlace": the same name with different spacing.
-        if place := self.by_squashed_name.get((name.replace(" ", ""), state)):
-            return place.lat, place.lon, "city_fuzzy"
-        close = difflib.get_close_matches(
-            name, self.names_by_state[state], n=1, cutoff=FUZZY_MATCH_CUTOFF
-        )
-        if close:
-            place = self.by_name[(close[0], state)]
+        if place := self.by_squashed_name.get((key[0].replace(" ", ""), state)):
             return place.lat, place.lon, "city_fuzzy"
         if found := geocode_city(city, state):
             return found[0], found[1], "geocoder"
         self.unplaced.append(f"{city}, {state}")
         return None
+
+    def _is_guess(self, key: tuple[str, str], chosen: GazetteerPlace) -> bool:
+        """True when nothing in the sources says which of several places is the right one."""
+        return key not in self.towns_by_name and any(
+            place.population == chosen.population and miles_between(place, chosen) > SAME_SPOT_MILES
+            for place in self.places_by_name.get(key, [])
+        )
 
 
 def geocode_city(city: str, state: str) -> tuple[float, float] | None:
@@ -275,36 +374,28 @@ def write_stations(path: Path, stations: list[dict[str, Any]]) -> None:
         writer.writerows(stations)
 
 
-def write_places(path: Path, places: list[GazetteerPlace], stations: list[dict[str, Any]]) -> None:
-    """Keep places with a known population, plus every town that has a station."""
-    station_towns = {(normalize_place_name(s["city"]), s["state"]) for s in stations}
-    best: dict[tuple[str, str], GazetteerPlace] = {}
-    for place in places:
-        key = (normalize_place_name(place.name), place.state)
-        if place.population == 0 and key not in station_towns:
-            continue
-        if key not in best or place.population > best[key].population:
-            best[key] = place
-    # Alternate names of big cities, unless a real place already has that name in the state.
-    for place in sorted(places, key=lambda p: -p.population):
-        for alternate in place.alternate_names:
-            key = (normalize_place_name(alternate), place.state)
-            if key not in best:
-                best[key] = GazetteerPlace(
-                    alternate, place.state, place.lat, place.lon, place.population
-                )
-    # Station towns that matched only by spacing or spelling: add them under the station's spelling.
+def write_places(path: Path, locator: CityLocator, stations: list[dict[str, Any]]) -> None:
+    """Keep every real town, every place with a known population and every town with a station.
+
+    A station town with no known population gets the station's position, which may have been
+    checked by hand.
+    """
+    kept = {
+        key: place
+        for key, place in locator.main_places.items()
+        if place.population > 0 or key in locator.towns_by_name
+    }
     for station in stations:
         key = (normalize_place_name(station["city"]), station["state"])
-        if key not in best:
-            best[key] = GazetteerPlace(
+        if key not in kept:
+            kept[key] = GazetteerPlace(
                 station["city"], station["state"], station["lat"], station["lon"], 0
             )
 
     with gzip.open(path, "wt", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["name", "state", "lat", "lon", "population"])
-        for place in sorted(best.values(), key=lambda p: (p.state, p.name)):
+        for place in sorted(kept.values(), key=lambda p: (p.state, p.name)):
             writer.writerow(
                 [
                     place.name,
@@ -321,8 +412,8 @@ def write_state_shapes(path: Path, zip_path: Path) -> None:
     import shapefile  # pyshp: needed only for this build step
 
     with zipfile.ZipFile(zip_path) as archive:
-        archive.extractall(CACHE_DIR / "states")
-    reader = shapefile.Reader(str(CACHE_DIR / "states" / "cb_2024_us_state_20m"))
+        archive.extractall(CACHE_DIR / STATE_SHAPES_NAME)
+    reader = shapefile.Reader(str(CACHE_DIR / STATE_SHAPES_NAME / STATE_SHAPES_NAME))
     features = []
     for record in reader.shapeRecords():
         state = record.record["STUSPS"]
