@@ -13,9 +13,10 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from routing.engine.fuel_optimizer import greedy_fuel_stops, optimize_fuel_stops
+from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.types import CorridorStation
 from routing.exceptions import InfeasibleRouteError
+from routing.tests.greedy_reference import greedy_fuel_stops
 from routing.tests.station_factory import corridor_station
 
 PRICES = [2.5, 3.0, 3.0, 3.5, 4.0]  # repeated values force ties

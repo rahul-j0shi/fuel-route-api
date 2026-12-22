@@ -1,8 +1,9 @@
 import pytest
 
-from routing.engine.fuel_optimizer import greedy_fuel_stops, optimize_fuel_stops
+from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.types import FuelPlan
 from routing.exceptions import InfeasibleRouteError
+from routing.tests.greedy_reference import greedy_fuel_stops
 from routing.tests.station_factory import corridor_station
 
 FULL_TANK_GALLONS = 50.0  # these tests check the planner itself, so most start full

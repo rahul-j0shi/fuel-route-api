@@ -201,66 +201,6 @@ def optimize_fuel_stops(
     return _build_plan(nodes, states, best_key, start, route_miles, miles_per_gallon)
 
 
-def greedy_fuel_stops(
-    stations: Sequence[CorridorStation],
-    route_miles: float,
-    *,
-    max_range_miles: float = MAX_RANGE_MILES,
-    miles_per_gallon: float = MILES_PER_GALLON,
-    start_fuel_gallons: float = START_FUEL_GALLONS,
-) -> float:
-    """Return the cost of the classic greedy plan. Exact only when every detour is 0.
-
-    Used by the tests as an independent check. The rule: if a cheaper station is within
-    reach, buy just enough to get there; otherwise fill up and go to the cheapest station
-    within reach.
-    """
-    tank_gallons = max_range_miles / miles_per_gallon
-    nodes = _build_nodes(stations, route_miles)
-    finish = len(nodes) - 1
-    miles = [node.route_mile for node in nodes]
-    fuel = min(start_fuel_gallons, tank_gallons)
-    cost = 0.0
-    i = 0
-
-    while i < finish:
-        node = nodes[i]
-        can_buy = i != 0
-        reach_mile = node.route_mile + (tank_gallons if can_buy else fuel) * miles_per_gallon
-        last = bisect.bisect_right(miles, reach_mile + EPS_GALLONS) - 1
-        if last <= i:
-            raise _infeasible_route_error(nodes, None, max_range_miles, reached=i)
-        if last == finish and not can_buy and fuel * miles_per_gallon >= route_miles - EPS_GALLONS:
-            return cost
-
-        reachable = range(i + 1, last + 1)
-        cheaper = (
-            next(
-                (j for j in reachable if nodes[j].price_per_gallon_usd < node.price_per_gallon_usd),
-                None,
-            )
-            if can_buy
-            else None
-        )
-        if cheaper is not None:
-            target = cheaper
-            buy = max(0.0, (miles[target] - miles[i]) / miles_per_gallon - fuel)
-        elif last == finish:
-            target = finish
-            buy = max(0.0, (miles[finish] - miles[i]) / miles_per_gallon - fuel) if can_buy else 0.0
-        else:
-            target = min(
-                (j for j in reachable if j != finish),
-                key=lambda j: (nodes[j].price_per_gallon_usd, -j),
-            )
-            buy = tank_gallons - fuel if can_buy else 0.0
-
-        cost += buy * node.price_per_gallon_usd if can_buy else 0.0
-        fuel = fuel + buy - (miles[target] - miles[i]) / miles_per_gallon
-        i = target
-    return cost
-
-
 def _build_nodes(stations: Sequence[CorridorStation], route_miles: float) -> list[_Node]:
     """Return origin, stations in visiting order, finish.
 
@@ -361,20 +301,15 @@ def _build_plan(
 
 
 def _infeasible_route_error(
-    nodes: list[_Node],
-    states: list[dict[float, _State]] | None,
-    max_range_miles: float,
-    reached: int | None = None,
+    nodes: list[_Node], states: list[dict[float, _State]], max_range_miles: float
 ) -> InfeasibleRouteError:
     """Explain where the truck gets stuck: the last reachable point and the next station."""
-    if reached is None:
-        assert states is not None
-        reached = max(i for i, node_states in enumerate(states) if node_states)
+    reached = max(i for i, node_states in enumerate(states) if node_states)
     gap_start_mile = nodes[reached].route_mile
     gap_end_mile = nodes[reached + 1].route_mile
     return InfeasibleRouteError(
-        f"No fuel station within {max_range_miles:.0f} miles between mile "
-        f"{gap_start_mile:.0f} and mile {gap_end_mile:.0f} of the route. Try a different route.",
+        f"The price file lists no fuel station near the route between mile {gap_start_mile:.0f} "
+        f"and mile {gap_end_mile:.0f}, and a full tank lasts only {max_range_miles:.0f} miles.",
         gap_start_mile=round(gap_start_mile, 1),
         gap_end_mile=round(gap_end_mile, 1),
     )
