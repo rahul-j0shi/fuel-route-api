@@ -93,7 +93,7 @@ For a new trip, 90–95% of the time is spent waiting for the free OSRM server. 
 ## Assumptions and limits
 
 **Fuel**
-- The truck **starts empty** and buys its first fuel at the start, at the price of the nearest station in the file.
+- The truck **starts empty** and buys its first fuel at the start, at the price of the nearest station in the file. That station can be far away (about 120 miles for Los Angeles), so the answer shows the distance.
 - It uses the **full 500 miles** and keeps no reserve, so it can arrive with an empty tank.
 - Only **fuel cost** counts. A stop has no cost of its own, so the plan may add a short stop to save a little.
 
