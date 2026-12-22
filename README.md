@@ -42,7 +42,7 @@ curl "http://localhost:8000/api/v1/route?start=New%20York,%20NY&finish=Los%20Ang
 
 | The brief asks | This API |
 |---|---|
-| Start and finish in the USA | `"City, ST"`, `"lat,lon"` or an address. Places outside the USA get a clear error |
+| Start and finish in the USA | `"City, ST"`, `"lat,lon"`, or a big US city alone (`"Chicago"`). Places outside the USA get a clear error, and a small-town name alone (`"Toronto"`) asks for the state |
 | A map of the route | GeoJSON in the response, plus a map page with the numbered stops |
 | Cost-effective fuel stops | Provably cheapest plan (see below), detours included |
 | 500-mile range, 10 mpg | No leg is longer than 500 miles; the total is the sum of the stops |

@@ -1,7 +1,4 @@
-import httpx
 import pytest
-import respx
-from django.test import override_settings
 
 from routing.exceptions import (
     AmbiguousPlaceError,
@@ -10,8 +7,6 @@ from routing.exceptions import (
     PlaceNotFoundError,
 )
 from routing.geocoding import load_place_data, normalize_place_name, resolve_place, state_at
-
-NOMINATIM_SEARCH = "https://nominatim.openstreetmap.org/search"
 
 
 @pytest.mark.parametrize(
@@ -31,14 +26,11 @@ def test_normalize_place_name(raw: str, expected: str) -> None:
 
 @pytest.mark.parametrize("query", ["Chicago, IL", "chicago,il", "  Chicago ,  Illinois "])
 def test_city_and_state_resolve_offline_in_any_spelling(query: str) -> None:
-    resolved = resolve_place(query)
-
-    assert resolved.place.label == "Chicago, IL"
-    assert resolved.used_geocoder is False
+    assert resolve_place(query).label == "Chicago, IL"
 
 
 def test_bare_city_name_resolves_when_one_place_clearly_dominates() -> None:
-    assert resolve_place("Chicago").place.state == "IL"
+    assert resolve_place("Chicago").state == "IL"
 
 
 def test_bare_ambiguous_city_name_lists_candidates() -> None:
@@ -51,10 +43,7 @@ def test_bare_ambiguous_city_name_lists_candidates() -> None:
 
 
 def test_coordinates_resolve_offline_to_their_state() -> None:
-    resolved = resolve_place("40.7128,-74.0060")
-
-    assert resolved.place.state == "NY"
-    assert resolved.used_geocoder is False
+    assert resolve_place("40.7128,-74.0060").state == "NY"
 
 
 @pytest.mark.parametrize("query", ["Toronto, ON", "43.6532,-79.3832", "32.5149,-117.0382"])
@@ -75,27 +64,22 @@ def test_invalid_input_is_rejected(query: str) -> None:
         resolve_place(query)
 
 
-@override_settings(NOMINATIM_ENABLED=False)
-def test_unknown_place_explains_the_accepted_formats() -> None:
-    with pytest.raises(PlaceNotFoundError, match="City, ST"):
-        resolve_place("Dalass, TX")
+@pytest.mark.parametrize(
+    ("query", "us_place"), [("Toronto", "Toronto, OH"), ("London", "London, KY")]
+)
+def test_bare_name_that_is_not_a_big_us_city_asks_for_the_state(query: str, us_place: str) -> None:
+    # Toronto and London are big cities abroad, but only small towns in the USA. Guessing the
+    # small US town would quietly plan the wrong trip.
+    with pytest.raises(AmbiguousPlaceError, match="Add a state") as error:
+        resolve_place(query)
+
+    assert us_place in error.value.extra["candidates"]
 
 
-@respx.mock
-def test_street_address_falls_back_to_nominatim_once_then_uses_the_cache() -> None:
-    route = respx.get(NOMINATIM_SEARCH).mock(
-        return_value=httpx.Response(
-            200,
-            json=[{"lat": "38.8977", "lon": "-77.0365", "display_name": "White House, Washington"}],
-        )
-    )
-
-    first = resolve_place("1600 Pennsylvania Avenue NW, Washington, DC")
-    second = resolve_place("1600 Pennsylvania Avenue NW, Washington, DC")
-
-    assert first.used_geocoder is True
-    assert first.place.state == second.place.state == "DC"
-    assert route.call_count == 1
+@pytest.mark.parametrize("query", ["Mexico City", "Dalass, TX", "1600 Pennsylvania Ave, DC"])
+def test_unknown_place_explains_the_accepted_formats(query: str) -> None:
+    with pytest.raises(PlaceNotFoundError, match="in the USA.*City, ST"):
+        resolve_place(query)
 
 
 def test_state_at_returns_none_in_the_ocean() -> None:
@@ -105,4 +89,4 @@ def test_state_at_returns_none_in_the_ocean() -> None:
 def test_load_place_data_can_run_before_any_lookup() -> None:
     load_place_data()
 
-    assert resolve_place("Dallas, TX").place.state == "TX"
+    assert resolve_place("Dallas, TX").state == "TX"

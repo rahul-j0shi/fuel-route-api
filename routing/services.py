@@ -22,7 +22,7 @@ from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.geo import haversine_miles
 from routing.engine.types import FuelPlan, Place, StationTable
 from routing.exceptions import InvalidQueryError
-from routing.geocoding import ResolvedPlace, resolve_place
+from routing.geocoding import resolve_place
 from routing.selectors import get_station_table
 
 SAME_PLACE_MILES = 1.0
@@ -49,7 +49,6 @@ class RoutePlan:
     geometry_lon_lat: tuple[tuple[float, float], ...]  # simplified, in GeoJSON (lon, lat) order
     fuel_plan: FuelPlan
     routing_api_calls: int
-    geocoding_api_calls: int
     timings_ms: dict[str, float]
     cached: bool = False
 
@@ -92,10 +91,9 @@ def plan_route(start_query: str, finish_query: str) -> RoutePlan:
     with timer.stage("geocode"):
         start = resolve_place(start_query)
         finish = resolve_place(finish_query)
-    _check_not_same_place(start.place, finish.place)
-    geocoding_api_calls = int(start.used_geocoder) + int(finish.used_geocoder)
+    _check_not_same_place(start, finish)
 
-    key = _cache_key(start.place, finish.place, table.dataset_version)
+    key = _cache_key(start, finish, table.dataset_version)
     with timer.stage("cache"):
         cached_plan = _cached_or_wait_for_other_request(key)
     if cached_plan is not None:
@@ -105,12 +103,10 @@ def plan_route(start_query: str, finish_query: str) -> RoutePlan:
             finish_query=finish_query,
             cached=True,
             routing_api_calls=0,
-            geocoding_api_calls=geocoding_api_calls,
             timings_ms=timer.finish(),
         )
     try:
         plan = _compute_plan(start_query, finish_query, start, finish, table, timer)
-        plan = dataclasses.replace(plan, geocoding_api_calls=geocoding_api_calls)
         cache.set(key, plan, settings.ROUTE_CACHE_TTL_S)
     finally:
         cache.delete(_lock_key(key))
@@ -145,14 +141,14 @@ def _lock_key(key: str) -> str:
 def _compute_plan(
     start_query: str,
     finish_query: str,
-    start: ResolvedPlace,
-    finish: ResolvedPlace,
+    start: Place,
+    finish: Place,
     table: StationTable,
     timer: StageTimer,
 ) -> RoutePlan:
     """Make the one routing call, find nearby stations and pick the cheapest stops."""
     with timer.stage("routing"):
-        route = fetch_route(start.place, finish.place)
+        route = fetch_route(start, finish)
 
     with timer.stage("corridor"):
         candidates = add_start_pump(find_corridor_stations(route, table))
@@ -166,13 +162,12 @@ def _compute_plan(
     return RoutePlan(
         start_query=start_query,
         finish_query=finish_query,
-        start=start.place,
-        finish=finish.place,
+        start=start,
+        finish=finish,
         distance_miles=route.distance_miles,
         geometry_lon_lat=geometry,
         fuel_plan=fuel_plan,
         routing_api_calls=1,
-        geocoding_api_calls=0,  # the caller sets this: it did the geocoding
         timings_ms=timer.finish(),
     )
 

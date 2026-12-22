@@ -84,14 +84,13 @@ def test_no_leg_is_longer_than_500_miles(
     assert max(legs_miles(body)) <= 500 + 0.2  # response values are rounded to 0.1 mi
 
 
-def test_exactly_one_routing_call_and_no_geocoding_calls(
+def test_exactly_one_routing_call(
     client: Client, stations: None, new_york_route: respx.Route
 ) -> None:
     body = get_route(client, "New York, NY", "Los Angeles, CA").json()
 
     assert new_york_route.call_count == 1
     assert body["meta"]["routing_api_calls"] == 1
-    assert body["meta"]["geocoding_api_calls"] == 0
 
 
 def test_repeat_request_is_served_from_the_cache_with_no_outside_calls(

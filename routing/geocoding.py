@@ -1,17 +1,14 @@
 """Turn a start or finish string into a place in the USA.
 
-Common inputs are resolved offline, with no network call:
+Every input is resolved offline, with no network call:
 - "City, ST" or "City, State name", looked up in `data/places.csv.gz`
-- "City" alone, if one place clearly has that name
+- "City" alone, if it is a big US city and clearly the main place with that name
 - "lat,lon", checked against the state outlines in `data/us_states.geojson`
-
-Anything else (for example a street address) falls back to Nominatim, if it is enabled.
 """
 
 import csv
 import functools
 import gzip
-import hashlib
 import json
 import re
 import unicodedata
@@ -21,9 +18,7 @@ from pathlib import Path
 
 import shapely
 from django.conf import settings
-from django.core.cache import cache
 
-from routing.clients import nominatim
 from routing.constants import NON_CONTIGUOUS_STATES
 from routing.engine.types import Place
 from routing.exceptions import (
@@ -35,9 +30,10 @@ from routing.exceptions import (
 
 DATA_DIR = Path(settings.BASE_DIR) / "data"
 MAX_QUERY_LENGTH = 200
-# "City" alone is accepted when the biggest match is this many times bigger than the next one.
+# "City" alone is accepted only for a big city that is this many times bigger than the next
+# place with the same name. Otherwise "Toronto" would quietly mean Toronto, OH.
+MIN_BARE_NAME_POPULATION = 100_000
 DOMINANT_POPULATION_RATIO = 5
-GEOCODE_CACHE_TTL_S = 30 * 24 * 60 * 60
 
 STATE_NAMES = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
@@ -61,12 +57,6 @@ PREFIX_EXPANSIONS = {
 
 
 @dataclass(frozen=True, slots=True)
-class ResolvedPlace:
-    place: Place
-    used_geocoder: bool
-
-
-@dataclass(frozen=True, slots=True)
 class _PlaceRecord:
     place: Place
     population: int
@@ -81,7 +71,7 @@ def normalize_place_name(name: str) -> str:
     return " ".join(words)
 
 
-def resolve_place(query: str) -> ResolvedPlace:
+def resolve_place(query: str) -> Place:
     """Resolve one start/finish string to a place in the 48 contiguous states.
 
     Raises:
@@ -97,7 +87,7 @@ def resolve_place(query: str) -> ResolvedPlace:
         raise InvalidQueryError(f"The place is longer than {MAX_QUERY_LENGTH} characters.")
 
     if match := COORDINATES_PATTERN.match(text):
-        return ResolvedPlace(_place_from_coordinates(text, float(match[1]), float(match[2])), False)
+        return _place_from_coordinates(text, float(match[1]), float(match[2]))
 
     city, _, state_text = text.rpartition(",")
     if city:
@@ -109,29 +99,33 @@ def resolve_place(query: str) -> ResolvedPlace:
                 f"'{text}' is not in the USA. Start and finish must be in the USA."
             )
     elif records := _place_index().by_name.get(normalize_place_name(text)):
-        return ResolvedPlace(_pick_dominant_place(text, records), False)
+        return _pick_dominant_place(text, records)
 
-    return _geocode(text)
+    raise PlaceNotFoundError(_not_found_message(text))
 
 
-def _resolve_city_in_state(text: str, city: str, state: str) -> ResolvedPlace:
+def _resolve_city_in_state(text: str, city: str, state: str) -> Place:
     _check_coverage(text, state)
     record = _place_index().by_name_and_state.get((normalize_place_name(city), state))
-    if record is not None:
-        return ResolvedPlace(record.place, False)
-    return _geocode(text)
+    if record is None:
+        raise PlaceNotFoundError(_not_found_message(text))
+    return record.place
 
 
 def _pick_dominant_place(text: str, records: list[_PlaceRecord]) -> Place:
-    """Pick the place a bare name almost surely means, or ask the caller to add a state."""
-    if len(records) == 1 or records[0].population >= DOMINANT_POPULATION_RATIO * max(
-        records[1].population, 1
+    """Pick the big city a bare name almost surely means, or ask the caller to add a state."""
+    biggest = records[0]
+    next_population = records[1].population if len(records) > 1 else 0
+    if (
+        biggest.population >= MIN_BARE_NAME_POPULATION
+        and biggest.population >= DOMINANT_POPULATION_RATIO * next_population
     ):
-        _check_coverage(text, records[0].place.state)
-        return records[0].place
+        _check_coverage(text, biggest.place.state)
+        return biggest.place
     candidates = [record.place.label for record in records[:5]]
     raise AmbiguousPlaceError(
-        f"'{text}' matches several places. Add a state, for example '{candidates[0]}'.",
+        f"'{text}' is not one clear big city in the USA. "
+        f"Add a state, for example '{candidates[0]}'.",
         candidates=candidates,
     )
 
@@ -146,33 +140,6 @@ def _place_from_coordinates(text: str, lat: float, lon: float) -> Place:
         )
     _check_coverage(text, state)
     return Place(name=f"{lat:.5f},{lon:.5f}", state=state, lat=lat, lon=lon)
-
-
-def _geocode(text: str) -> ResolvedPlace:
-    """Look the place up with Nominatim. Only used when the offline lookup misses.
-
-    Answers are cached, so `used_geocoder` is true only when Nominatim was really called.
-    """
-    if not settings.NOMINATIM_ENABLED:
-        raise PlaceNotFoundError(_not_found_message(text))
-
-    cache_key = "geocode:v1:" + hashlib.sha256(normalize_place_name(text).encode()).hexdigest()
-    found = cache.get(cache_key)
-    called = found is None
-    if called:
-        found = nominatim.geocode_address(text) or ()
-        cache.set(cache_key, found, GEOCODE_CACHE_TTL_S)
-    if not found:
-        raise PlaceNotFoundError(_not_found_message(text))
-
-    lat, lon, display_name = found
-    state = state_at(lat, lon)
-    if state is None:
-        raise OutsideCoverageError(
-            f"'{text}' is not in the USA. Start and finish must be in the USA."
-        )
-    _check_coverage(text, state)
-    return ResolvedPlace(Place(display_name.split(",")[0], state, lat, lon), used_geocoder=called)
 
 
 def _check_coverage(text: str, state: str) -> None:
@@ -192,7 +159,10 @@ def _parse_state(text: str) -> str | None:
 
 
 def _not_found_message(text: str) -> str:
-    return f"Could not find '{text}'. Try 'City, ST', for example 'Dallas, TX', or 'lat,lon'."
+    return (
+        f"Could not find '{text}' in the USA. "
+        "Try 'City, ST', for example 'Dallas, TX', or 'lat,lon'."
+    )
 
 
 def load_place_data() -> None:

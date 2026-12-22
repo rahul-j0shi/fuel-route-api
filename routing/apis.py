@@ -63,7 +63,6 @@ class SummaryOutputSerializer(serializers.Serializer):
 class MetaOutputSerializer(serializers.Serializer):
     cached = serializers.BooleanField()
     routing_api_calls = serializers.IntegerField()
-    geocoding_api_calls = serializers.IntegerField()
     timings_ms = serializers.DictField(child=serializers.FloatField())
 
 
@@ -161,7 +160,6 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
         "meta": {
             "cached": plan.cached,
             "routing_api_calls": plan.routing_api_calls,
-            "geocoding_api_calls": plan.geocoding_api_calls,
             "timings_ms": plan.timings_ms,
         },
     }

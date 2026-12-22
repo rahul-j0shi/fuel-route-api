@@ -115,8 +115,6 @@ SPECTACULAR_SETTINGS = {
 
 # External services. The defaults are the free public servers.
 OSRM_BASE_URL = env.str("OSRM_BASE_URL", default="https://router.project-osrm.org")
-NOMINATIM_BASE_URL = env.str("NOMINATIM_BASE_URL", default="https://nominatim.openstreetmap.org")
-NOMINATIM_ENABLED = env.bool("NOMINATIM_ENABLED", default=True)
 ROUTE_CACHE_TTL_S = env.int("ROUTE_CACHE_TTL_S", default=24 * 60 * 60)
 
 # Optional. With a free CARTO Basemaps key the map uses CARTO tiles; without one it uses

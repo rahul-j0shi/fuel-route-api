@@ -15,7 +15,6 @@ from routing.selectors import get_station_table
 
 FIXTURES = Path(__file__).parent / "fixtures"
 OSRM_ROUTE_URL = "https://router.project-osrm.org/route/v1/driving/"
-NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
 
 
 def load_fixture(name: str) -> dict[str, Any]:
@@ -49,10 +48,7 @@ def chicago_indianapolis() -> dict[str, Any]:
 
 @pytest.fixture
 def osrm() -> Iterator[respx.MockRouter]:
-    """Replace OSRM (and Nominatim) with mocks. Unmocked calls fail the test."""
+    """Replace OSRM with a mock. Unmocked calls fail the test."""
     with respx.mock(assert_all_called=False) as router:
-        router.get(url__startswith=NOMINATIM_SEARCH_URL).mock(
-            return_value=httpx.Response(200, json=[])
-        )
         router.head("https://router.project-osrm.org/").mock(return_value=httpx.Response(400))
         yield router

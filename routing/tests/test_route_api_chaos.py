@@ -15,7 +15,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from routing.selectors import get_station_table
-from routing.tests.conftest import NOMINATIM_SEARCH_URL, OSRM_ROUTE_URL
+from routing.tests.conftest import OSRM_ROUTE_URL
 
 ROUTE_URL = "/api/v1/route"
 EXPECTED_STATUSES = {200, 400, 422, 502, 503, 504}
@@ -139,35 +139,6 @@ def test_any_osrm_failure_becomes_a_clear_error(
 
     assert_well_formed(response)
     assert response.status_code in {502, 503, 504}
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        httpx.ReadTimeout("slow"),
-        httpx.ConnectError("refused"),
-        httpx.Response(500),
-        httpx.Response(200, text="not json"),
-        httpx.Response(200, json=[{"lat": "x", "lon": "y", "display_name": "broken"}]),
-        httpx.Response(200, json=[{"unexpected": "shape"}]),
-    ],
-)
-def test_any_nominatim_failure_becomes_a_clear_error(
-    client: Client, stations: None, failure: Any
-) -> None:
-    with respx.mock(assert_all_called=False) as router:
-        route = router.get(url__startswith=NOMINATIM_SEARCH_URL)
-        if isinstance(failure, Exception):
-            route.mock(side_effect=failure)
-        else:
-            route.mock(return_value=failure)
-
-        response = client.get(
-            ROUTE_URL, {"start": "1 Unknown Street, Dallas, TX", "finish": "Austin, TX"}
-        )
-
-    assert_well_formed(response)
-    assert response.status_code in {422, 502, 504}
 
 
 def test_many_parallel_identical_requests_share_one_routing_call(
