@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
 
-from routing.engine.corridor import find_corridor_stations
+from routing.engine.corridor import add_start_pump, find_corridor_stations
 from routing.engine.geo import haversine_miles
 from routing.engine.types import Route, Station, StationTable
+from routing.exceptions import InfeasibleRouteError
+from routing.tests.station_factory import corridor_station
 
 MILES_PER_DEGREE_LAT = 69.05
 
@@ -77,3 +79,20 @@ def test_a_station_just_before_the_start_maps_to_mile_zero() -> None:
 
 def test_empty_station_table_gives_no_candidates() -> None:
     assert find_corridor_stations(east_west_route(), table()) == []
+
+
+def test_start_pump_is_the_cheapest_station_near_the_start_moved_to_mile_zero() -> None:
+    cheap_nearby = corridor_station(4.0, 3.10, detour_miles=6.0)  # 4 + 3 = 7 road miles away
+    stations = [corridor_station(1.0, 3.50), cheap_nearby, corridor_station(30.0, 2.00)]
+
+    [pump, *rest] = add_start_pump(stations)
+
+    assert pump.station == cheap_nearby.station
+    assert (pump.route_mile, pump.detour_miles) == (0.0, 0.0)
+    assert rest == stations
+
+
+def test_no_station_near_the_start_raises_infeasible_route_error() -> None:
+    # 8 route miles plus a 3-mile one-way detour is 11 miles, past the 10-mile limit.
+    with pytest.raises(InfeasibleRouteError, match="within 10 miles of the start"):
+        add_start_pump([corridor_station(8.0, 3.0, detour_miles=6.0), corridor_station(40.0, 3.0)])

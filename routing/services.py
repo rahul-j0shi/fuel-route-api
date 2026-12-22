@@ -17,7 +17,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from routing.clients.osrm import fetch_route
-from routing.engine.corridor import find_corridor_stations
+from routing.engine.corridor import add_start_pump, find_corridor_stations
 from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.geo import haversine_miles
 from routing.engine.types import FuelPlan, Place, StationTable
@@ -27,7 +27,7 @@ from routing.selectors import get_station_table
 
 SAME_PLACE_MILES = 1.0
 # Bump when the cached RoutePlan changes shape or content, so old entries are never served.
-CACHE_FORMAT_VERSION = "v3"
+CACHE_FORMAT_VERSION = "v4"
 # Concurrent identical requests: one computes, the rest wait up to this long for its answer.
 SINGLE_FLIGHT_LOCK_S = 20
 SINGLE_FLIGHT_POLL_S = 0.02
@@ -155,7 +155,7 @@ def _compute_plan(
         route = fetch_route(start.place, finish.place)
 
     with timer.stage("corridor"):
-        candidates = find_corridor_stations(route, table)
+        candidates = add_start_pump(find_corridor_stations(route, table))
 
     with timer.stage("optimize"):
         fuel_plan = optimize_fuel_stops(candidates, route.distance_miles)

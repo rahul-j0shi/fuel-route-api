@@ -65,13 +65,13 @@ random_routes = st.integers(min_value=100, max_value=1600).flatmap(
         st.just(float(route_miles)),
         st.lists(
             st.tuples(
-                st.integers(min_value=0, max_value=route_miles),
+                st.one_of(st.just(0), st.integers(min_value=0, max_value=route_miles)),
                 st.sampled_from(PRICES),
                 st.sampled_from(DETOURS),
             ),
             max_size=7,
         ),
-        st.sampled_from([5.0, 20.0, 50.0]),
+        st.sampled_from([0.0, 5.0, 20.0, 50.0]),  # 0 is the real case: empty, pump at mile 0
     )
 )
 

@@ -115,7 +115,7 @@ def test_response_reports_timings_for_every_stage(
     assert all(value >= 0 for value in timings.values())
 
 
-def test_short_trip_has_no_stops_and_explains_why(
+def test_short_trip_fills_up_at_the_start_and_pays_for_all_its_fuel(
     client: Client, stations: None, osrm: respx.MockRouter, chicago_indianapolis: dict[str, Any]
 ) -> None:
     osrm.get(url__startswith=OSRM_ROUTE_URL).mock(
@@ -124,9 +124,12 @@ def test_short_trip_has_no_stops_and_explains_why(
 
     body = get_route(client, "Chicago, IL", "Indianapolis, IN").json()
 
-    assert body["fuel_stops"] == []
-    assert body["summary"]["total_cost_usd"] == 0.0
-    assert "starting tank covers" in body["summary"]["note"]
+    summary = body["summary"]
+    assert len(body["fuel_stops"]) == 1
+    assert body["fuel_stops"][0]["route_mile"] == 0.0
+    assert summary["total_cost_usd"] > 0
+    assert summary["gallons_start"] == 0.0
+    assert summary["gallons_purchased"] == pytest.approx(summary["gallons_burned"], abs=0.01)
 
 
 def test_a_stretch_with_no_stations_returns_422_naming_the_gap(

@@ -91,7 +91,7 @@ Run it yourself: `uv run python scripts/benchmark.py` (single trips) or `scripts
 
 ## Assumptions and limits
 
-- The truck **starts with a full tank** (already paid for); the total counts fuel bought on the trip.
+- The truck **starts with an empty tank** and fills up at the cheapest station within 10 miles of the start, so the total pays for every gallon the trip burns. The short drive to that first station is not counted.
 - Stations sit at their **city centre** (the price file has no coordinates), so detours are estimates.
 - The price file has only **8 stations in California**, all near the Mexican border. Routes along I-5 (for example Seattle → San Diego) get an error naming the gap.
 - The free OSRM server sets the speed of new trips and allows about 1 request per second. In production you'd self-host it (`OSRM_BASE_URL`).

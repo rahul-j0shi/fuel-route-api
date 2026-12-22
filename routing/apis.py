@@ -15,7 +15,6 @@ from routing.engine.types import Place
 from routing.services import RoutePlan, plan_route
 
 CENTS = Decimal("0.01")
-NO_STOPS_NOTE = "The starting tank covers this trip, so no fuel stops are needed."
 
 
 class PlaceOutputSerializer(serializers.Serializer):
@@ -59,7 +58,6 @@ class SummaryOutputSerializer(serializers.Serializer):
     gallons_purchased = serializers.FloatField()
     gallons_burned = serializers.FloatField(help_text="Route miles plus detours, at 10 mpg")
     gallons_end = serializers.FloatField()
-    note = serializers.CharField(allow_null=True)
 
 
 class MetaOutputSerializer(serializers.Serializer):
@@ -159,7 +157,6 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
             "gallons_purchased": round(fuel.gallons_purchased, 2),
             "gallons_burned": round(fuel.gallons_burned, 2),
             "gallons_end": round(fuel.gallons_end, 2),
-            "note": None if fuel.stops else NO_STOPS_NOTE,
         },
         "meta": {
             "cached": plan.cached,
