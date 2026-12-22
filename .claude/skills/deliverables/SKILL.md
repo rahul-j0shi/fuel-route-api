@@ -1,11 +1,11 @@
 ---
 name: deliverables
-description: Everything the Spotter reviewer receives for the Fuel Route API assessment - README structure, Postman collection, Docker, CI, git commits, benchmark numbers, the Loom, and the final submission checklist. Use when writing the README, preparing Postman or Docker, committing, or getting ready to submit.
+description: Everything the reviewer receives for the Fuel Route API assessment - README structure, Postman collection, Docker, CI, git commits, benchmark numbers and the final checklist. Use when writing the README, preparing Postman or Docker, committing, or getting ready to submit.
 ---
 
 # Deliverables: Fuel Route API
 
-The reviewer gets a GitHub link and a Loom link. They will open the README, try to run it, call the API in Postman, and skim the code. Optimise for that path.
+The reviewer gets a GitHub link and a video demo. They will open the README, try to run it, call the API in Postman, and skim the code. Optimise for that path.
 
 ## README.md: short, crisp, precise (not an essay)
 
@@ -41,18 +41,18 @@ Use the `comments-and-docs` rules: simple English, numbers instead of adjectives
 ## Postman (`postman/`)
 
 - `fuel-route-api.postman_collection.json` (v2.1) with a `{{base_url}}` variable, plus `local.postman_environment.json`.
-- Requests, in demo order: New York → Los Angeles · the same again (cached) · Chicago → Indianapolis (0 stops) · `Springfield` (ambiguous, 422) · Anchorage (outside coverage, 422) · Toronto (not in the US, 422) · missing `finish` (400).
-- Each request has `pm.test` checks: status code; `meta.routing_api_calls` is ≤ 1; every leg ≤ 500 mi; the sum of stop costs equals `total_cost_usd`; problem+json shape on errors.
+- Requests, in demo order: New York → Los Angeles · the same again (cached) · Chicago → Indianapolis (start fill only, no stops on the way) · `lat,lon` input · `Springfield` (ambiguous, 422) · `Toronto, ON` (not in the US, 422) · `Toronto` alone (asks for a state, 422) · Anchorage (outside coverage, 422) · missing `finish` (400).
+- Each request has `pm.test` checks: status code; `meta.routing_api_calls` is ≤ 1; every leg ≤ 500 mi; the start fill plus the stop costs equals `total_cost_usd`; gallons bought equal gallons burned; problem+json shape on errors.
 - The first request has a Visualizer script (`pm.visualizer.set`) that draws the route and stops with Leaflet.
 
 ## Docker
 
-- `Dockerfile`: `python:3.14-slim`, uv to install from `uv.lock`, `collectstatic` (whitenoise), non-root user, `gunicorn config.wsgi` with 2 workers.
-- `compose.yaml`: `web` + `db` (Postgres 17) + `cache` (Redis 7). The entrypoint runs `migrate` and `load_stations`, then starts gunicorn. Healthchecks on db and cache.
+- `Dockerfile`: `python:3.14-slim`, uv to install from `uv.lock`, `collectstatic` (whitenoise), non-root user.
+- `compose.yaml`: one `web` service on SQLite. The entrypoint runs `migrate` and `load_stations`, then starts gunicorn with 1 worker and 4 threads, so every request shares the in-memory cache.
 
 ## CI (`.github/workflows/ci.yml`)
 
-On push/PR: `uv sync --locked` → `ruff check` → `ruff format --check` → `mypy routing/engine` → `pytest`. Python 3.12 and 3.14; one job runs on a Postgres service container. Put the badge in the README.
+On push/PR: `uv sync --locked` → `ruff check` → `ruff format --check` → `mypy routing/engine` → `pytest`. One job on Python 3.14. Put the badge in the README.
 
 ## Git
 
@@ -62,17 +62,10 @@ On push/PR: `uv sync --locked` → `ruff check` → `ruff format --check` → `m
 
 ## Benchmark (`scripts/benchmark.py`)
 
-Calls the running server: NYC → LA, Chicago → Indianapolis and Dallas → Atlanta, cold (cache cleared) and cached, N=20 for the cached runs. Prints p50/p95 for total time and for the `meta.timings_ms` stages. Paste the table into the README.
+Runs in-process after `warm_up()`: NYC → LA, Miami → Seattle, Dallas → Atlanta and Chicago → Indianapolis, cold (real OSRM) and cached, N=20 for the cached runs. Prints a Markdown table. Paste the table into the README.
 
-## Loom (≤ 5:00, target 4:30)
-
-0:00 what it does + the headline → 0:20 Postman demo (map in Visualize, cached repeat, 0-stop trip, errors, green tests) → 1:40 code (`plan_route` → the OSRM call → corridor → optimizer → trap and property tests) → 3:30 data and assumptions → 4:10 next steps → close. Rehearse twice.
-
-## Final checklist before submitting
+## Final checklist
 
 - [ ] Every row of the CLAUDE.md section-1 table works
 - [ ] Fresh clone in a new folder → README quick start works (uv path and Docker path)
 - [ ] CI green; README numbers are real and current
-- [ ] Repo public; README, Postman and the Loom link open in a private window
-- [ ] Loom ≤ 5:00
-- [ ] GitHub + Loom links submitted on the questionnaire page from Ena's mail before 2026-12-23 22:30 IST

@@ -28,7 +28,7 @@ The reader is a busy Spotter reviewer, and the code should read like a clear exp
 | HTTP request/response, serializers | `routing/apis.py` |
 | Orchestration of one request, caching, timings | `routing/services.py` |
 | Reading the DB | `routing/selectors.py` |
-| Calls to OSRM / Nominatim | `routing/clients/` |
+| Calls to OSRM | `routing/clients/` |
 | Maths, geometry, optimisation | `routing/engine/` (**no Django imports**) |
 | Numbers that describe the vehicle or the model | `routing/constants.py` |
 

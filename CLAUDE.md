@@ -2,7 +2,7 @@
 
 This repo is a **take-home assessment**, not a product. It must do exactly what the assessment mail asks, be easy to run, be easy to read, and prove its claims with tests and numbers. When in doubt, choose the simpler option.
 
-This file and `.claude/skills/` are committed on purpose: they show the AI-assisted workflow used to build the repo. Private planning notes live in `docs/` (git-ignored). Read `docs/README.md` before larger changes when it is present.
+This file and `.claude/skills/` are committed on purpose: they show the AI-assisted workflow used to build the repo.
 
 ## 1. The assessment mail: every line must be satisfied
 
@@ -12,15 +12,14 @@ This file and `.claude/skills/` are committed on purpose: they show the AI-assis
 | 2 | Return a map of the route | `route.geometry` (GeoJSON) + `route.map_url` → `/map` page; Postman Visualizer |
 | 3 | Optimal (cost-effective) fuel stops along the route | `routing/engine/fuel_optimizer.py` |
 | 4 | Max range 500 miles → multiple stops | `MAX_RANGE_MILES` in `routing/constants.py`; tests |
-| 5 | Total money spent on fuel at 10 mpg | `summary.total_cost_usd` = sum of stop costs |
+| 5 | Total money spent on fuel at 10 mpg | `summary.total_cost_usd` = start fill + stop costs = every gallon burned |
 | 6 | Use the attached CSV for prices | `data/fuel-prices.csv` → `data/stations.csv` → DB |
 | 7 | Free map/routing API | OSRM public server, no key · `routing/clients/osrm.py` |
 | 8 | Latest stable Django | `Django==6.1.4` pinned in `pyproject.toml` |
 | 9 | Return results quickly | Cache + `meta.timings_ms` + `scripts/benchmark.py` |
 | 10 | One routing call ideal (2–3 OK) | Exactly 1 per uncached request, 0 when cached; `meta.routing_api_calls`; asserted in tests |
-| 11 | Loom ≤ 5 min: Postman demo + code overview | `postman/` collection; timed script in the `deliverables` skill |
+| 11 | Video ≤ 5 min: Postman demo + code overview | `postman/` collection |
 | 12 | Share GitHub code | Public repo with README |
-| 13 | Submit both links on the questionnaire in the mail, within 3 days | By 2026-12-23 22:30 IST (target 20:00) |
 
 Never break a row of this table. If a change touches one of them, run the full test suite.
 
@@ -46,7 +45,7 @@ Never break a row of this table. If a change touches one of them, run the full t
 ├── CLAUDE.md                     # this file: ground rules for AI-assisted work (committed)
 ├── .claude/skills/               # project skills (committed)
 ├── pyproject.toml  uv.lock  requirements.txt
-├── Dockerfile  compose.yaml  .dockerignore  .env.example  .gitignore
+├── Dockerfile  docker-entrypoint.sh  compose.yaml  .dockerignore  .env.example  .gitignore
 ├── .github/workflows/ci.yml
 ├── manage.py
 ├── config/                       # Django project
@@ -65,23 +64,24 @@ Never break a row of this table. If a change touches one of them, run the full t
 │   ├── urls.py
 │   ├── services.py               # plan_route(): orchestrates one request, owns caching and timings
 │   ├── selectors.py              # get_station_table(): DB → in-memory StationTable (built once per process)
-│   ├── geocoding.py              # resolve_place(): offline places first, Nominatim fallback
+│   ├── geocoding.py              # resolve_place(): offline place list and state outlines, no network
+│   ├── warmup.py                 # warm_up(): loads places and stations when the server starts
 │   ├── constants.py              # MILES_PER_GALLON, MAX_RANGE_MILES, CORRIDOR_MILES, ...
 │   ├── exceptions.py             # domain errors + problem_details_exception_handler
 │   ├── clients/                  # the only code that calls external HTTP APIs
-│   │   ├── osrm.py               # fetch_route()
-│   │   └── nominatim.py          # geocode_address()
+│   │   └── osrm.py               # fetch_route()
 │   ├── engine/                   # pure Python, no Django imports
 │   │   ├── types.py              # Place, Route, Station, StationTable, CorridorStation, FuelStop, FuelPlan
 │   │   ├── geo.py                # haversine_miles(), resample_route(), to_unit_vectors()
-│   │   ├── corridor.py           # find_corridor_stations()
+│   │   ├── corridor.py           # find_corridor_stations(), find_start_fill()
 │   │   └── fuel_optimizer.py     # optimize_fuel_stops() (exact DP) + greedy_fuel_stops() (test reference)
 │   ├── templates/routing/route_map.html
 │   └── tests/
-│       ├── fixtures/osrm_new_york_los_angeles.json
-│       ├── test_fuel_optimizer.py  test_fuel_optimizer_properties.py
-│       ├── test_corridor.py  test_geo.py  test_geocoding.py
-│       ├── test_osrm_client.py  test_route_api.py
+│       ├── conftest.py  station_factory.py
+│       ├── fixtures/osrm_new_york_los_angeles.json  osrm_chicago_indianapolis.json
+│       ├── test_fuel_optimizer.py  test_fuel_optimizer_properties.py  test_fuel_optimizer_extremes.py
+│       ├── test_corridor.py  test_geo.py  test_geocoding.py  test_warmup.py
+│       ├── test_osrm_client.py  test_route_api.py  test_route_api_chaos.py
 ├── data/                         # committed data artifacts + SOURCES.md (licences)
 │   ├── fuel-prices.csv  stations.csv  places.csv.gz  us_states.geojson  SOURCES.md
 ├── postman/
@@ -115,7 +115,7 @@ uv run manage.py runserver                # http://localhost:8000/api/docs/
 uv run pytest                             # all tests (offline)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy routing/engine
-docker compose up --build                 # Postgres + Redis + app
+docker compose up --build                 # one container, SQLite
 uv run python scripts/benchmark.py        # cold vs cached timings
 ```
 
@@ -137,4 +137,4 @@ uv run python scripts/benchmark.py        # cold vs cached timings
 | `design-patterns` | Deciding where code goes, or whether to add an abstraction |
 | `django-api` | Touching endpoints, serializers, services, errors, caching, settings |
 | `testing` | Writing or changing tests |
-| `deliverables` | README, Postman, Docker, CI, git commits, the Loom, the final checklist |
+| `deliverables` | README, Postman, Docker, CI, git commits, the final checklist |

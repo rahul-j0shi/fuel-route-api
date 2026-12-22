@@ -16,16 +16,17 @@ GET /api/v1/route?start=<place>&finish=<place>
 - `routing/apis.py` → `class RoutePlanApi(APIView)` with nested `InputSerializer` and `OutputSerializer` (plain `serializers.Serializer`, not `ModelSerializer`).
 - The view does three things: validate input → call `services.plan_route(...)` → serialize output. No logic in the view.
 - Document it with `@extend_schema` so `/api/docs/` (Swagger) and `/api/schema/` show params, the response and errors.
-- Accepted place formats: `"City, ST"`, `"City, State"`, `"lat,lon"` (all offline). Anything else falls back to Nominatim (counted in `meta.geocoding_api_calls`, cached).
+- Accepted place formats, all offline: `"City, ST"`, `"City, State"`, `"lat,lon"`, or a big US city alone (at least 100,000 people and clearly the main place with that name). Anything else is a 422 that says which formats work.
 
 ## Response shape (keep field names stable; they are the contract)
 
-Top-level keys, in this order: `start`, `finish`, `route`, `fuel_stops`, `summary`, `meta`. (Assumptions live in the README; `summary.gallons_start` shows the starting tank.)
+Top-level keys, in this order: `start`, `finish`, `route`, `start_fill`, `fuel_stops`, `summary`, `meta`. (Assumptions live in the README. The truck starts empty; `start_fill` is the fuel bought at the start, priced at the nearest listed station.)
 
 - `route`: `distance_miles`, `geometry` (GeoJSON LineString, simplified), `map_url`
+- `start_fill`: `price_from_station{...}`, `price_from_station_miles`, `price_per_gallon_usd`, `gallons_purchased`, `cost_usd`
 - `fuel_stops[]`: `sequence`, `station{opis_id,name,address,city,state,lat,lon}`, `route_mile`, `detour_miles`, `price_per_gallon_usd`, `gallons_purchased`, `cost_usd`
 - `summary`: `total_cost_usd`, `number_of_stops`, `gallons_start`, `gallons_purchased`, `gallons_burned`, `gallons_end`, `note`
-- `meta`: `cached`, `routing_api_calls`, `geocoding_api_calls`, `timings_ms{geocode,routing,corridor,optimize,total}`
+- `meta`: `cached`, `routing_api_calls`, `timings_ms{geocode,routing,corridor,optimize,total}`
 
 Rounding happens only in the output serializer: money to 2 dp, prices to 3 dp, gallons to 2 dp, miles to 1 dp. `total_cost_usd` is the sum of the rounded stop costs.
 
@@ -48,7 +49,6 @@ Rounding happens only in the output serializer: money to 2 dp, prices to 3 dp, g
 
 - One module-level `httpx.Client` per client module (keep-alive, gzip), with timeouts `connect=3 s`, `read=10 s`, and a `User-Agent` naming the project.
 - OSRM: `GET {OSRM_BASE_URL}/route/v1/driving/{lon},{lat};{lon},{lat}?overview=full&geometries=polyline`. Convert meters → miles with `METERS_PER_MILE`. Map `NoRoute` → `NoRouteError`, HTTP 429 → `RoutingRateLimitedError`, timeouts → `RoutingTimeoutError`, other failures → `RoutingUpstreamError`.
-- Nominatim: `countrycodes=us`, `limit=1`, cached; only when the offline resolver misses.
 
 ## Models and commands (`stations/`)
 
@@ -59,8 +59,8 @@ Rounding happens only in the output serializer: money to 2 dp, prices to 3 dp, g
 ## Settings (`config/settings.py`, one file)
 
 - `django-environ`; every setting has a safe local default; documented in `.env.example`.
-- `DATABASES` from `DATABASE_URL` (default SQLite; Postgres in Docker Compose).
-- `CACHES` from `CACHE_URL` (default LocMem; Redis in Docker Compose, so all gunicorn workers share it).
+- `DATABASES` from `DATABASE_URL` (default SQLite, also in Docker).
+- `CACHES` from `CACHE_URL` (default LocMem; Docker runs one gunicorn worker, so every request shares it).
 - `GZipMiddleware` and `whitenoise` on. `DEBUG=False` by default in Docker.
 
 ## Station table (`routing/selectors.py`)

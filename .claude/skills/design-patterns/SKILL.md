@@ -15,7 +15,7 @@ This is a one-endpoint service. Reviewers reward clear structure and mark down o
 | Selector | `routing/selectors.py` | `get_station_table()` is the only code that reads `FuelStation` for the hot path |
 | Value objects | `routing/engine/types.py` | Frozen dataclasses with units in field names; easy to test and safe to cache |
 | Pure functional core | `routing/engine/` | No Django, no I/O. Same input → same output |
-| Client module (adapter) | `routing/clients/osrm.py`, `nominatim.py` | The only place that knows the external API format. Returns our dataclasses, raises our errors |
+| Client module (adapter) | `routing/clients/osrm.py` | The only place that knows the external API format. Returns our dataclasses, raises our errors |
 | Cache-aside | `services.plan_route` | Look in the cache; on a miss, compute and store. The key includes the dataset version |
 | Single responsibility | everywhere | A module changes for one reason (for example, OSRM changes its API → only `osrm.py` changes) |
 | Dependency direction | everywhere | `apis` → `services` → `selectors` / `clients` / `engine`. `engine` depends on nothing |

@@ -11,17 +11,15 @@ Tests prove the assessment requirements and the brief's edge cases. Don't write 
 
 `pytest`, `pytest-django`, `hypothesis`, `respx` (mocks `httpx`). Run with `uv run pytest`. Live tests (real OSRM) are marked `@pytest.mark.live` and skipped by default.
 
-## Test categories (every test belongs to one; all are listed in `TESTS.md`)
+## Test categories (every test belongs to one)
 
 | Category | Purpose | Files |
 |---|---|---|
 | Behaviour | What the brief asks for, plus the named traps | `test_fuel_optimizer.py`, `test_geocoding.py`, `test_corridor.py`, `test_route_api.py`, `test_load_stations.py` |
 | Property | The optimizer equals brute force on thousands of random routes | `test_fuel_optimizer_properties.py` |
 | Extreme | Boundaries and limits: 0 or 5,000 stations, exact 500 mi, tiny/huge routes, extreme prices and detours, speed budgets | `test_*_extremes.py` |
-| Chaos | Garbage input and a failing outside world: random strings, broken JSON, timeouts, 429/5xx, dropped connections. **The API must never return a 500 or crash** | `test_*_chaos.py` |
+| Chaos | Garbage input and a failing OSRM: random strings, broken JSON, timeouts, 429/5xx, dropped connections. **The API must never return a 500 or crash** | `test_*_chaos.py` |
 | Integration | The full HTTP API with OSRM replaced by a recorded response | `test_route_api.py` |
-
-When you add a test, add its line to `TESTS.md` in the right category.
 
 ## Files and what each proves
 
@@ -31,7 +29,7 @@ When you add a test, add its line to `TESTS.md` in the right category.
 | `routing/tests/test_fuel_optimizer_properties.py` | Hypothesis: `optimize_fuel_stops` == the exhaustive oracle on random small cases; == the greedy when detours are 0 |
 | `routing/tests/test_corridor.py` | Route mile and detour on a synthetic straight route; stations past either end, or outside the corridor, are excluded |
 | `routing/tests/test_geo.py` | Haversine on known city pairs; resampling keeps total length |
-| `routing/tests/test_geocoding.py` | Normalisation, state names vs codes, ambiguous names, `lat,lon`, Toronto rejected, Anchorage/Honolulu out of coverage |
+| `routing/tests/test_geocoding.py` | Normalisation, state names vs codes, ambiguous names, `lat,lon`, `Toronto, ON` rejected, bare `Toronto` asks for a state, Anchorage/Honolulu out of coverage |
 | `routing/tests/test_osrm_client.py` | URL and params, meters → miles, `NoRoute` → 422, timeout → 504, 5xx → 502 |
 | `routing/tests/test_route_api.py` | Full API using the recorded fixture: 200 schema, **exactly 1 OSRM call**, second call cached with 0 calls, every error is problem+json with the right status |
 | `stations/tests/test_load_stations.py` | Cleaning rules (Canada dropped, whitespace trimmed, mean price), idempotent rerun, all-or-nothing transaction |
@@ -42,7 +40,7 @@ When you add a test, add its line to `TESTS.md` in the right category.
 - `test_per_leg_dp_trap_costs_130_not_160`: same instance, same answer.
 - `test_carry_over_trap_costs_280_not_300`: A@0 $3, B@300 $4, C@600 $3; route 900 mi; start with only enough fuel to reach A.
 - `test_detour_trap_prefers_on_route_station`
-- `test_short_trip_needs_no_stops`
+- `test_short_trip_pays_for_every_gallon_it_burns`
 - `test_station_exactly_500_miles_ahead_is_reachable`
 - `test_gap_longer_than_range_raises_infeasible_route_error` (checks the gap miles in the error)
 - `test_stop_costs_sum_to_total_cost`
