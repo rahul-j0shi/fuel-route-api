@@ -61,10 +61,10 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# SQLite needs no setup for the local quick start. Docker Compose sets a Postgres URL.
+# SQLite needs no setup. Set DATABASE_URL to use another database.
 DATABASES = {"default": env.db("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")}
 
-# LocMem is enough for one local process. Docker Compose sets Redis so all workers share it.
+# LocMem is enough for one process. Set CACHE_URL to use a shared cache.
 CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://fuel-route-api")}
 
 AUTH_PASSWORD_VALIDATORS = [

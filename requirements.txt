@@ -50,14 +50,8 @@ numpy==2.5.5
     #   shapely
 polyline==2.0.5
     # via fuel-route-api
-psycopg==3.3.10
-    # via fuel-route-api
-psycopg-binary==3.3.10 ; implementation_name != 'pypy'
-    # via psycopg
 pyyaml==6.0.5
     # via drf-spectacular
-redis==8.2.1
-    # via fuel-route-api
 referencing==0.37.0
     # via
     #   jsonschema
@@ -75,12 +69,9 @@ sqlparse==0.6.1
 typing-extensions==4.16.0 ; python_full_version < '3.15'
     # via
     #   anyio
-    #   psycopg
     #   referencing
 tzdata==2026.6 ; sys_platform == 'win32'
-    # via
-    #   django
-    #   psycopg
+    # via django
 uritemplate==4.2.0
     # via drf-spectacular
 whitenoise==6.12.0

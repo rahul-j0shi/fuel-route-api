@@ -6,35 +6,13 @@ on:
 
 jobs:
   test:
-    name: Tests (Python ${{ matrix.python }}, ${{ matrix.database }})
+    name: Tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - python: "3.12"
-            database: sqlite
-            database_url: sqlite:///db.sqlite3
-          - python: "3.14"
-            database: postgres
-            database_url: postgres://fuel:fuel@localhost:5432/fuel
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: fuel
-          POSTGRES_PASSWORD: fuel
-          POSTGRES_DB: fuel
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U fuel" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      DATABASE_URL: ${{ matrix.database_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.14"
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
