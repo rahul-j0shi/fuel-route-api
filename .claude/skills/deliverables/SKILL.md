@@ -15,26 +15,9 @@ Hard limits:
 - Deep detail (proofs, algorithm walkthroughs, data notes) belongs in module docstrings and tests. The README links to them in one line.
 - If a section doesn't help the reviewer run, call, or judge the API, cut it.
 
-Sections in this order (run first, explain second):
+Order: run first, explain second. Title and one headline result → Run it → Try it → What you get back (with the error table) → How it meets the brief → How it works → Speed → Tests → Assumptions and limits → data credits.
 
-1. **Title + one paragraph** + a headline result line, e.g. `New York → Los Angeles: 2,794 mi, 6 stops, $812.44, 1 routing call, 610 ms cold / 4 ms cached`.
-2. **Quick start**
-   ```bash
-   uv sync
-   uv run manage.py migrate && uv run manage.py load_stations
-   uv run manage.py runserver
-   ```
-   or `docker compose up --build`. Then one `curl` example and "import `postman/` into Postman".
-3. **API**: params, an abridged response, the error table, link to `/api/docs/`.
-4. **How it works**: a short flow diagram; where the single OSRM call is; stations placed offline.
-5. **Why the plan is the cheapest**: the fill-or-just-enough rule in 3 lines, the $170 / $160 / $130 example, the property test.
-6. **Data decisions**: cleaning rules and the coverage report numbers.
-7. **Assumptions** table.
-8. **Performance**: the table from `scripts/benchmark.py` (cold vs cached; our compute vs OSRM time).
-9. **Tests**: how to run, what they prove.
-10. **Trade-offs and next steps**: public OSRM has no SLA (self-host it), city-level placement (exit-level method checked), live prices, PostGIS for a much bigger catalogue.
-11. **How I worked with AI**: 3–4 plain sentences. I used Claude Code, guided by `CLAUDE.md` and the skills in `.claude/skills/`, which set the rules for structure, naming, comments, patterns and tests. I reviewed and own every line. Link both.
-12. **Attribution**: OpenStreetMap contributors / OSRM, GeoNames (CC BY 4.0), US Census, Leaflet.
+Every number in the README comes from a run of the current code (`scripts/benchmark.py`, `pytest`, or a real response). Measure again after a change that can move them.
 
 Use the `comments-and-docs` rules: simple English, numbers instead of adjectives.
 

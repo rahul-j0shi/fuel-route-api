@@ -29,9 +29,10 @@ Tests prove the assessment requirements and the brief's edge cases. Don't write 
 | `routing/tests/test_fuel_optimizer_properties.py` | Hypothesis: `optimize_fuel_stops` == the exhaustive oracle on random small cases; == the greedy when detours are 0 |
 | `routing/tests/test_corridor.py` | Route mile and detour on a synthetic straight route; stations past either end, or outside the corridor, are excluded |
 | `routing/tests/test_geo.py` | Haversine on known city pairs; resampling keeps total length |
-| `routing/tests/test_geocoding.py` | Normalisation, state names vs codes, ambiguous names, `lat,lon`, `Toronto, ON` rejected, bare `Toronto` asks for a state, Anchorage/Honolulu out of coverage |
+| `routing/tests/test_geocoding.py` | Normalisation, state names vs codes, ambiguous names, `lat,lon`, common spellings (`D.C.`, `Dallas TX`, `..., USA`), `Toronto, ON` rejected, bare `Toronto` asks for a state, Anchorage/Honolulu out of coverage |
 | `routing/tests/test_osrm_client.py` | URL and params, meters → miles, `NoRoute` → 422, timeout → 504, 5xx → 502 |
 | `routing/tests/test_route_api.py` | Full API using the recorded fixture: 200 schema, **exactly 1 OSRM call**, second call cached with 0 calls, every error is problem+json with the right status |
+| `stations/tests/test_build_station_geodata.py` | A real town beats a same-name hamlet, unsettled towns are reported, and stations sit next to the highway in their address |
 | `stations/tests/test_load_stations.py` | Cleaning rules (Canada dropped, whitespace trimmed, mean price), idempotent rerun, all-or-nothing transaction |
 
 ## Required optimizer tests (names are fixed)

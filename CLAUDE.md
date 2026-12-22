@@ -57,7 +57,7 @@ Never break a row of this table. If a change touches one of them, run the full t
 │   ├── management/commands/
 │   │   ├── build_station_geodata.py   # offline, uses network; CSV → data/stations.csv (run once by us)
 │   │   └── load_stations.py           # no network; data/stations.csv → DB in one transaction
-│   └── tests/test_load_stations.py
+│   └── tests/test_load_stations.py  test_build_station_geodata.py
 ├── routing/                      # Django app: the route + fuel plan feature
 │   ├── apis.py                   # RoutePlanApi (APIView) + InputSerializer / OutputSerializer
 │   ├── views.py                  # route_map_view (HTML map page)
@@ -69,15 +69,15 @@ Never break a row of this table. If a change touches one of them, run the full t
 │   ├── constants.py              # MILES_PER_GALLON, MAX_RANGE_MILES, CORRIDOR_MILES, ...
 │   ├── exceptions.py             # domain errors + problem_details_exception_handler
 │   ├── clients/                  # the only code that calls external HTTP APIs
-│   │   └── osrm.py               # fetch_route()
+│   │   └── osrm.py               # fetch_route(), decode_route()
 │   ├── engine/                   # pure Python, no Django imports
 │   │   ├── types.py              # Place, Route, Station, StationTable, CorridorStation, FuelStop, FuelPlan
 │   │   ├── geo.py                # haversine_miles(), resample_route(), to_unit_vectors()
 │   │   ├── corridor.py           # find_corridor_stations(), find_start_fill()
-│   │   └── fuel_optimizer.py     # optimize_fuel_stops() (exact DP) + greedy_fuel_stops() (test reference)
+│   │   └── fuel_optimizer.py     # optimize_fuel_stops() (exact DP)
 │   ├── templates/routing/route_map.html
 │   └── tests/
-│       ├── conftest.py  station_factory.py
+│       ├── conftest.py  station_factory.py  greedy_reference.py  # greedy answer that checks the optimizer
 │       ├── fixtures/osrm_new_york_los_angeles.json  osrm_chicago_indianapolis.json
 │       ├── test_fuel_optimizer.py  test_fuel_optimizer_properties.py  test_fuel_optimizer_extremes.py
 │       ├── test_corridor.py  test_geo.py  test_geocoding.py  test_warmup.py

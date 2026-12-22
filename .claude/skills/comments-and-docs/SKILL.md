@@ -54,7 +54,7 @@ def optimize_fuel_stops(stations: list[CorridorStation], route_miles: float) -> 
 
 Tell the user what happened and what to do, in one or two plain sentences, with numbers.
 
-- Good: `"No fuel station within 500 miles between mile 1240 and mile 1790. Try a different route."`
+- Good: `"The price file lists no fuel station near the route between mile 1240 and mile 1790, and a full tank lasts only 500 miles."`
 - Good: `"'Springfield' matches several places. Add a state, for example 'Springfield, IL'."`
 - Bad: `"Optimization failed: infeasible state space."`
 
