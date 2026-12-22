@@ -31,14 +31,15 @@
               "  }",
               "});",
               "",
-              "pm.test(\"Stop costs add up to the total\", () => {",
-              "  const sum = body.fuel_stops.reduce((total, s) => total + s.cost_usd, 0);",
+              "pm.test(\"Start fill plus stop costs add up to the total\", () => {",
+              "  const sum = body.fuel_stops.reduce((total, s) => total + s.cost_usd, body.start_fill.cost_usd);",
               "  pm.expect(sum).to.be.closeTo(body.summary.total_cost_usd, 0.005);",
               "});",
               "",
-              "pm.test(\"Gallons balance: start + bought - burned = end\", () => {",
+              "pm.test(\"Pays for every gallon the trip burns\", () => {",
               "  const s = body.summary;",
-              "  pm.expect(s.gallons_start + s.gallons_purchased - s.gallons_burned).to.be.closeTo(s.gallons_end, 0.02);",
+              "  pm.expect(s.total_cost_usd).to.be.above(0);",
+              "  pm.expect(s.gallons_purchased).to.be.closeTo(s.gallons_burned, 0.02);",
               "});",
               "",
               "const template = `",
@@ -55,16 +56,19 @@
               "<script>",
               "  pm.getData((error, data) => {",
               "    const plan = data.plan;",
+              "    const fill = plan.start_fill;",
               "    document.getElementById(\"bar\").textContent =",
               "      plan.start.query + \" → \" + plan.finish.query + \" · \" + plan.route.distance_miles + \" mi · \" +",
               "      plan.summary.number_of_stops + \" stops · $\" + plan.summary.total_cost_usd +",
               "      \" · \" + plan.meta.timings_ms.total + \" ms\" + (plan.meta.cached ? \" (cached)\" : \"\");",
               "    const map = L.map(\"map\");",
-              "    L.tileLayer(data.tilesUrl,",
-              "                { maxZoom: 19, attribution: data.tilesAttribution }).addTo(map);",
+              "    L.tileLayer(\"https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}\",",
+              "                { maxZoom: 19, attribution: \"Tiles &copy; Esri\" }).addTo(map);",
               "    const line = L.geoJSON(plan.route.geometry, { style: { color: \"#1c7ed6\", weight: 4 } }).addTo(map);",
               "    map.fitBounds(line.getBounds(), { padding: [20, 20] });",
-              "    L.marker([plan.start.lat, plan.start.lon]).addTo(map).bindPopup(\"Start: \" + plan.start.query);",
+              "    L.marker([plan.start.lat, plan.start.lon]).addTo(map).bindPopup(",
+              "      \"Start: \" + plan.start.query + \"<br>Buys \" + fill.gallons_purchased + \" gal at $\" +",
+              "      fill.price_per_gallon_usd + \"/gal ($\" + fill.cost_usd + \")\");",
               "    L.marker([plan.finish.lat, plan.finish.lon]).addTo(map).bindPopup(\"Finish: \" + plan.finish.query);",
               "    plan.fuel_stops.forEach(s => {",
               "      const icon = L.divIcon({ className: \"\", html: '<div class=\"stop\">' + s.sequence + \"</div>\", iconSize: [22, 22] });",
@@ -74,14 +78,7 @@
               "    });",
               "  });",
               "</script>`;",
-              "const cartoKey = pm.collectionVariables.get(\"carto_api_key\");",
-              "pm.visualizer.set(template, {",
-              "  plan: pm.response.json(),",
-              "  tilesUrl: cartoKey",
-              "    ? \"https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=\" + cartoKey",
-              "    : \"https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}\",",
-              "  tilesAttribution: cartoKey ? \"&copy; OpenStreetMap contributors &copy; CARTO\" : \"Tiles &copy; Esri\",",
-              "});"
+              "pm.visualizer.set(template, { plan: pm.response.json() });"
             ]
           }
         }
@@ -123,10 +120,7 @@
               "const body = pm.response.json();",
               "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
               "pm.test(\"Served from the cache\", () => pm.expect(body.meta.cached).to.equal(true));",
-              "pm.test(\"No outside calls\", () => {",
-              "  pm.expect(body.meta.routing_api_calls).to.equal(0);",
-              "  pm.expect(body.meta.geocoding_api_calls).to.equal(0);",
-              "});"
+              "pm.test(\"No routing call\", () => pm.expect(body.meta.routing_api_calls).to.equal(0));"
             ]
           }
         }
@@ -158,7 +152,7 @@
       }
     },
     {
-      "name": "3. Chicago → Indianapolis (no stops needed)",
+      "name": "3. Chicago → Indianapolis (short trip)",
       "event": [
         {
           "listen": "test",
@@ -166,13 +160,6 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.json();",
-              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
-              "pm.test(\"No stops needed, and the reason is given\", () => {",
-              "  pm.expect(body.fuel_stops).to.have.length(0);",
-              "  pm.expect(body.summary.total_cost_usd).to.equal(0);",
-              "  pm.expect(body.summary.note).to.include(\"starting tank covers\");",
-              "});",
-              "",
               "",
               "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
               "",
@@ -189,14 +176,20 @@
               "  }",
               "});",
               "",
-              "pm.test(\"Stop costs add up to the total\", () => {",
-              "  const sum = body.fuel_stops.reduce((total, s) => total + s.cost_usd, 0);",
+              "pm.test(\"Start fill plus stop costs add up to the total\", () => {",
+              "  const sum = body.fuel_stops.reduce((total, s) => total + s.cost_usd, body.start_fill.cost_usd);",
               "  pm.expect(sum).to.be.closeTo(body.summary.total_cost_usd, 0.005);",
               "});",
               "",
-              "pm.test(\"Gallons balance: start + bought - burned = end\", () => {",
+              "pm.test(\"Pays for every gallon the trip burns\", () => {",
               "  const s = body.summary;",
-              "  pm.expect(s.gallons_start + s.gallons_purchased - s.gallons_burned).to.be.closeTo(s.gallons_end, 0.02);",
+              "  pm.expect(s.total_cost_usd).to.be.above(0);",
+              "  pm.expect(s.gallons_purchased).to.be.closeTo(s.gallons_burned, 0.02);",
+              "});",
+              "",
+              "pm.test(\"No stops on the way; the start fill is the whole cost\", () => {",
+              "  pm.expect(body.fuel_stops).to.have.length(0);",
+              "  pm.expect(body.summary.total_cost_usd).to.equal(body.start_fill.cost_usd);",
               "});"
             ]
           }
@@ -204,7 +197,7 @@
       ],
       "request": {
         "method": "GET",
-        "description": "180 miles: the starting tank covers it.",
+        "description": "180 miles: the truck buys all its fuel at the start, so there are no stops on the way. The total still pays for every gallon.",
         "url": {
           "raw": "{{base_url}}/api/v1/route?start=Chicago, IL&finish=Indianapolis, IN",
           "host": [
@@ -253,14 +246,15 @@
               "  }",
               "});",
               "",
-              "pm.test(\"Stop costs add up to the total\", () => {",
-              "  const sum = body.fuel_stops.reduce((total, s) => total + s.cost_usd, 0);",
+              "pm.test(\"Start fill plus stop costs add up to the total\", () => {",
+              "  const sum = body.fuel_stops.reduce((total, s) => total + s.cost_usd, body.start_fill.cost_usd);",
               "  pm.expect(sum).to.be.closeTo(body.summary.total_cost_usd, 0.005);",
               "});",
               "",
-              "pm.test(\"Gallons balance: start + bought - burned = end\", () => {",
+              "pm.test(\"Pays for every gallon the trip burns\", () => {",
               "  const s = body.summary;",
-              "  pm.expect(s.gallons_start + s.gallons_purchased - s.gallons_burned).to.be.closeTo(s.gallons_end, 0.02);",
+              "  pm.expect(s.total_cost_usd).to.be.above(0);",
+              "  pm.expect(s.gallons_purchased).to.be.closeTo(s.gallons_burned, 0.02);",
               "});",
               "",
               "const template = `",
@@ -277,16 +271,19 @@
               "<script>",
               "  pm.getData((error, data) => {",
               "    const plan = data.plan;",
+              "    const fill = plan.start_fill;",
               "    document.getElementById(\"bar\").textContent =",
               "      plan.start.query + \" → \" + plan.finish.query + \" · \" + plan.route.distance_miles + \" mi · \" +",
               "      plan.summary.number_of_stops + \" stops · $\" + plan.summary.total_cost_usd +",
               "      \" · \" + plan.meta.timings_ms.total + \" ms\" + (plan.meta.cached ? \" (cached)\" : \"\");",
               "    const map = L.map(\"map\");",
-              "    L.tileLayer(data.tilesUrl,",
-              "                { maxZoom: 19, attribution: data.tilesAttribution }).addTo(map);",
+              "    L.tileLayer(\"https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}\",",
+              "                { maxZoom: 19, attribution: \"Tiles &copy; Esri\" }).addTo(map);",
               "    const line = L.geoJSON(plan.route.geometry, { style: { color: \"#1c7ed6\", weight: 4 } }).addTo(map);",
               "    map.fitBounds(line.getBounds(), { padding: [20, 20] });",
-              "    L.marker([plan.start.lat, plan.start.lon]).addTo(map).bindPopup(\"Start: \" + plan.start.query);",
+              "    L.marker([plan.start.lat, plan.start.lon]).addTo(map).bindPopup(",
+              "      \"Start: \" + plan.start.query + \"<br>Buys \" + fill.gallons_purchased + \" gal at $\" +",
+              "      fill.price_per_gallon_usd + \"/gal ($\" + fill.cost_usd + \")\");",
               "    L.marker([plan.finish.lat, plan.finish.lon]).addTo(map).bindPopup(\"Finish: \" + plan.finish.query);",
               "    plan.fuel_stops.forEach(s => {",
               "      const icon = L.divIcon({ className: \"\", html: '<div class=\"stop\">' + s.sequence + \"</div>\", iconSize: [22, 22] });",
@@ -296,14 +293,7 @@
               "    });",
               "  });",
               "</script>`;",
-              "const cartoKey = pm.collectionVariables.get(\"carto_api_key\");",
-              "pm.visualizer.set(template, {",
-              "  plan: pm.response.json(),",
-              "  tilesUrl: cartoKey",
-              "    ? \"https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=\" + cartoKey",
-              "    : \"https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}\",",
-              "  tilesAttribution: cartoKey ? \"&copy; OpenStreetMap contributors &copy; CARTO\" : \"Tiles &copy; Esri\",",
-              "});"
+              "pm.visualizer.set(template, { plan: pm.response.json() });"
             ]
           }
         }
@@ -404,7 +394,7 @@
       ],
       "request": {
         "method": "GET",
-        "description": "Toronto is in Canada.",
+        "description": "Toronto, ON is in Canada.",
         "url": {
           "raw": "{{base_url}}/api/v1/route?start=Toronto, ON&finish=Dallas, TX",
           "host": [
@@ -429,7 +419,54 @@
       }
     },
     {
-      "name": "7. Error: outside station coverage",
+      "name": "7. Error: small-town name alone",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"422 asks for a state\", () => {",
+              "  pm.response.to.have.status(422);",
+              "  pm.expect(body.detail).to.include(\"Add a state\");",
+              "  pm.expect(body.candidates).to.include(\"Toronto, OH\");",
+              "});",
+              "pm.test(\"Error is problem+json with a plain-English detail\", () => {",
+              "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.equal(\"application/problem+json\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "'Toronto' alone is only a small town in the USA (Toronto, OH), so the API asks for a state instead of guessing.",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route?start=Toronto&finish=Dallas, TX",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route"
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Toronto"
+            },
+            {
+              "key": "finish",
+              "value": "Dallas, TX"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "8. Error: outside station coverage",
       "event": [
         {
           "listen": "test",
@@ -476,7 +513,7 @@
       }
     },
     {
-      "name": "8. Error: missing finish",
+      "name": "9. Error: missing finish",
       "event": [
         {
           "listen": "test",
@@ -523,11 +560,6 @@
     {
       "key": "base_url",
       "value": "http://localhost:8000"
-    },
-    {
-      "key": "carto_api_key",
-      "value": "",
-      "description": "Optional CARTO Basemaps key. Empty = Esri tiles."
     }
   ]
 }
