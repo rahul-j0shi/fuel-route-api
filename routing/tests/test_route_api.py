@@ -1,12 +1,15 @@
 """The full HTTP API, with OSRM replaced by recorded real responses."""
 
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import respx
+from django.conf import settings
 from django.test import Client
 
+from routing.exceptions import FuelRouteError
 from routing.tests.conftest import OSRM_ROUTE_URL
 from stations.models import FuelStation
 
@@ -67,13 +70,12 @@ def test_totals_add_up_and_the_gallon_ledger_balances(
     assert summary["total_cost_usd"] == pytest.approx(
         body["start_fill"]["cost_usd"] + sum(s["cost_usd"] for s in body["fuel_stops"])
     )
-    assert summary["gallons_start"] + summary["gallons_purchased"] - summary["gallons_burned"] == (
-        pytest.approx(summary["gallons_end"], abs=0.02)
-    )
-    for stop in body["fuel_stops"]:
-        # Gallons are shown to 2 decimals, so gallons x price can be up to ~2 cents off.
-        assert stop["cost_usd"] == pytest.approx(
-            stop["gallons_purchased"] * stop["price_per_gallon_usd"], abs=0.02
+    # The truck starts and ends empty, so it buys exactly what it burns.
+    assert summary["gallons_purchased"] == pytest.approx(summary["gallons_burned"], abs=0.001)
+    for fill in [body["start_fill"], *body["fuel_stops"]]:
+        # Half a cent of rounding on the cost, plus under 0.3 cents from the rounded gallons.
+        assert fill["cost_usd"] == pytest.approx(
+            fill["gallons_purchased"] * fill["price_per_gallon_usd"], abs=0.008
         )
 
 
@@ -111,7 +113,7 @@ def test_response_reports_timings_for_every_stage(
 ) -> None:
     timings = get_route(client, "New York, NY", "Los Angeles, CA").json()["meta"]["timings_ms"]
 
-    assert {"geocode", "routing", "corridor", "optimize", "total"} <= set(timings)
+    assert {"geocode", "routing", "decode", "corridor", "optimize", "total"} <= set(timings)
     assert all(value >= 0 for value in timings.values())
 
 
@@ -128,7 +130,6 @@ def test_short_trip_buys_its_fuel_at_the_start_and_pays_for_every_gallon(
     assert body["fuel_stops"] == []
     assert body["start_fill"]["gallons_purchased"] == pytest.approx(summary["gallons_burned"])
     assert summary["total_cost_usd"] == body["start_fill"]["cost_usd"] > 0
-    assert summary["gallons_start"] == 0.0
     assert summary["gallons_purchased"] == pytest.approx(summary["gallons_burned"], abs=0.01)
 
 
@@ -143,6 +144,7 @@ def test_a_stretch_with_no_stations_returns_422_naming_the_gap(
     assert response.status_code == 422
     assert body["title"] == "No fuel station within range"
     assert body["gap_start_mile"] < body["gap_end_mile"]
+    assert "price file lists no fuel station" in body["detail"]
 
 
 @pytest.mark.parametrize(
@@ -211,6 +213,29 @@ def test_routing_failures_map_to_clear_statuses(
     assert response["Content-Type"] == PROBLEM_JSON
     if status in (503, 504):
         assert response["Retry-After"]
+
+
+def test_every_error_type_links_to_a_row_in_the_readme() -> None:
+    readme = (Path(settings.BASE_DIR) / "README.md").read_text()
+    slugs = {error.slug for error in [FuelRouteError, *FuelRouteError.__subclasses__()]}
+
+    assert {slug for slug in slugs if f'<a id="errors-{slug}"></a>' not in readme} == set()
+
+
+def test_wrong_method_is_a_plain_http_error(client: Client) -> None:
+    response = client.post(ROUTE_URL)
+
+    assert response.status_code == 405
+    assert response["Content-Type"] == PROBLEM_JSON
+    assert response.json()["type"] == "about:blank"
+
+
+@pytest.mark.parametrize("path", ["/api/v1/route", "/api/v1/route/", "/map", "/map/"])
+def test_urls_work_with_and_without_a_slash_at_the_end(
+    client: Client, stations: None, path: str
+) -> None:
+    # 400 for the missing places, not 404 for the URL.
+    assert client.get(path).status_code == 400
 
 
 def test_missing_station_data_returns_503_with_the_fix(client: Client, db: None) -> None:

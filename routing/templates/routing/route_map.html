@@ -51,13 +51,13 @@
     const line = L.geoJSON(plan.route.geometry, { style: { color: "#1c7ed6", weight: 4 } }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [30, 30] });
 
-    const pin = (place, label) => L.marker([place.lat, place.lon]).addTo(map).bindPopup(`<b>${label}</b><br>${place.query}`);
+    // textContent, not HTML: the popup shows text that the user typed.
+    const pin = (place, textContent) => L.marker([place.lat, place.lon]).addTo(map)
+      .bindPopup(Object.assign(document.createElement("div"), { textContent }));
     const fill = plan.start_fill;
-    pin(plan.start, "Start").bindPopup(Object.assign(document.createElement("div"), {
-      textContent: `Start: ${plan.start.query}. Buys ${fill.gallons_purchased} gal at $${fill.price_per_gallon_usd}/gal ` +
-        `($${fill.cost_usd}), the price at ${fill.price_from_station.name}, ${fill.price_from_station_miles} mi away.`,
-    }));
-    pin(plan.finish, "Finish");
+    pin(plan.start, `Start: ${plan.start.query}. Buys ${fill.gallons_purchased} gal at $${fill.price_per_gallon_usd}/gal ` +
+      `($${fill.cost_usd}), the price at ${fill.price_from_station.name}, ${fill.price_from_station_miles} mi away.`);
+    pin(plan.finish, `Finish: ${plan.finish.query}`);
 
     for (const stop of plan.fuel_stops) {
       const icon = L.divIcon({ className: "", html: `<div class="stop">${stop.sequence}</div>`, iconSize: [24, 24] });

@@ -14,6 +14,8 @@ uv run manage.py migrate && uv run manage.py load_stations
 uv run manage.py runserver
 ```
 
+No `uv`? With Python 3.12 or newer: `pip install -r requirements.txt`, then the same commands without `uv run` (`python manage.py ...`).
+
 Or with Docker (one container, SQLite): `docker compose up --build`
 
 ## Try it
@@ -32,19 +34,35 @@ curl "http://localhost:8000/api/v1/route?start=New%20York,%20NY&finish=Los%20Ang
 {
   "route":      { "distance_miles": 2793.9, "geometry": { "type": "LineString", "...": "..." }, "map_url": "..." },
   "start_fill": { "price_from_station": { "name": "DELTA", "city": "Jersey City", "state": "NJ" },
-                  "price_from_station_miles": 3.9, "price_per_gallon_usd": 3.239, "gallons_purchased": 6.63, "cost_usd": 21.49 },
+                  "price_from_station_miles": 3.9, "price_per_gallon_usd": 3.239, "gallons_purchased": 6.635, "cost_usd": 21.49 },
   "fuel_stops": [ { "sequence": 1, "station": { "name": "ACI TRUCK STOP", "city": "Columbia", "state": "NJ" },
                     "route_mile": 66.0, "price_per_gallon_usd": 3.079, "gallons_purchased": 33.61, "cost_usd": 103.48 } ],
-  "summary":    { "total_cost_usd": 864.37, "number_of_stops": 9, "gallons_purchased": 282.81, "gallons_burned": 282.81 },
-  "meta":       { "routing_api_calls": 1, "cached": false, "timings_ms": { "routing": 1180.0, "optimize": 18.0 } }
+  "summary":    { "total_cost_usd": 864.37, "number_of_stops": 9, "gallons_purchased": 282.809, "gallons_burned": 282.809 },
+  "meta":       { "routing_api_calls": 1, "cached": false, "timings_ms": { "routing": 1454.46, "decode": 47.59, "optimize": 31.48 } }
 }
 ```
+
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json`, with a `detail` in plain English:
+
+| Status | Error | When |
+|---|---|---|
+| 400 | <a id="errors-invalid-query"></a>`invalid-query` | A place is missing, empty or too long, or start and finish are the same |
+| 422 | <a id="errors-place-not-found"></a>`place-not-found` | No US place has that name |
+| 422 | <a id="errors-ambiguous-place"></a>`ambiguous-place` | The name needs a state, for example `Springfield` (`candidates` lists some) |
+| 422 | <a id="errors-outside-coverage"></a>`outside-coverage` | The place is outside the 48 contiguous states |
+| 422 | <a id="errors-no-route"></a>`no-route` | No road joins the two places |
+| 422 | <a id="errors-infeasible-route"></a>`infeasible-route` | The price file has a gap longer than one tank (`gap_start_mile`, `gap_end_mile`) |
+| 502 | <a id="errors-routing-upstream-error"></a>`routing-upstream-error` | OSRM failed |
+| 503 | <a id="errors-routing-rate-limited"></a>`routing-rate-limited` | OSRM is busy |
+| 503 | <a id="errors-station-data-missing"></a>`station-data-missing` | `load_stations` has not been run |
+| 504 | <a id="errors-routing-timeout"></a>`routing-timeout` | OSRM did not answer in time |
+| 500 | <a id="errors-internal-error"></a>`internal-error` | A bug on our side |
 
 ## How it meets the brief
 
 | The brief asks | This API |
 |---|---|
-| Start and finish in the USA | `"City, ST"`, `"lat,lon"`, or a big US city alone (`"Chicago"`). Places outside the USA get a clear error, and a small-town name alone (`"Toronto"`) asks for the state |
+| Start and finish in the USA | `"City, ST"`, `"City ST"`, `"lat,lon"`, or a big US city alone (`"Chicago"`). Places outside the USA get a clear error, and a name alone that could mean another place (`"Toronto"`, `"Vancouver"`) asks for the state |
 | A map of the route | GeoJSON in the response, plus a map page with the numbered stops |
 | Cost-effective fuel stops | The cheapest plan for the estimated station positions (see below), detours included |
 | 500-mile range, 10 mpg | No leg is longer than 500 miles |
@@ -52,7 +70,7 @@ curl "http://localhost:8000/api/v1/route?start=New%20York,%20NY&finish=Los%20Ang
 | Use the price file | It is the only price source (6,626 US stations) |
 | Free map and routing API | OSRM: free, no key |
 | Latest stable Django | Django 6.1.4 |
-| Fast | 8–60 ms of our own work plus the OSRM call; about 3 ms when cached |
+| Fast | 12–102 ms of our own work plus the OSRM call; about 3 ms when cached |
 | Few routing calls | Exactly **1** per new trip, **0** when cached. Tests prove it |
 
 ## How it works
@@ -71,28 +89,30 @@ Why the method matters (brief-style example: A at mile 400 $3.00, B at 450 $4.00
 | Buy only enough for each leg | $160 |
 | **This API** | **$130** |
 
+A real one: Dallas → Houston buys 1.8 gallons in Dallas at $2.864, then stops at mile 17 and buys the rest at $2.756. That costs $66.59 instead of $68.74.
+
 ## Speed
 
-> **Where the time goes on a new trip:** 95–99% is the one call to the free public OSRM server (run by volunteers, shared by everyone, no speed guarantee). It took 0.25–1.4 s in these runs, depending on distance and its load. Our own code takes 8–60 ms. Every response shows the split in `meta.timings_ms` (`routing` = OSRM).
+> **Where the time goes on a new trip:** 90–95% is the one call to the free public OSRM server (run by volunteers, shared by everyone, no speed guarantee). It took 0.25–1.6 s in these runs, depending on distance and its load. Our own code takes 12–102 ms, and that includes decoding the route. Every response shows the split in `meta.timings_ms` (`routing` = OSRM only).
 
 Measured with `uv run python scripts/benchmark.py` (server time, real OSRM, 20 cached calls per route):
 
 | Route | Miles | Stops | New trip | OSRM | Our code | Cached p50 | Cached p95 |
 |---|---|---|---|---|---|---|---|
-| New York, NY → Los Angeles, CA | 2,794 | 9 | 1,240 ms | 1,180 ms | 60 ms | 2.9 ms | 3.4 ms |
-| Miami, FL → Seattle, WA | 3,303 | 11 | 877 ms | 841 ms | 36 ms | 3.0 ms | 3.4 ms |
-| Dallas, TX → Atlanta, GA | 786 | 2 | 543 ms | 523 ms | 20 ms | 2.2 ms | 3.1 ms |
-| Chicago, IL → Indianapolis, IN | 180 | 0 | 254 ms | 246 ms | 8 ms | 1.9 ms | 2.7 ms |
+| New York, NY → Los Angeles, CA | 2,794 | 9 | 1,700 ms | 1,598 ms | 102 ms | 2.8 ms | 3.6 ms |
+| Miami, FL → Seattle, WA | 3,303 | 11 | 772 ms | 694 ms | 78 ms | 2.7 ms | 3.4 ms |
+| Dallas, TX → Atlanta, GA | 786 | 2 | 436 ms | 405 ms | 31 ms | 2.2 ms | 2.8 ms |
+| Chicago, IL → Indianapolis, IN | 180 | 0 | 262 ms | 250 ms | 12 ms | 2.1 ms | 3.1 ms |
 
 ## Tests
 
-`uv run pytest`: 158 offline tests. They cover the brief's rules, the optimizer against brute force, extreme inputs, and chaos tests (garbage input and a failing OSRM; never a 500).
+`uv run pytest`: 231 offline tests. They cover the brief's rules, the optimizer against brute force, extreme inputs, and chaos tests (garbage input and a failing OSRM; never a 500).
 
 ## Assumptions and limits
 
 - The truck **starts with an empty tank** and buys its first fuel at the start, so the total pays for every gallon the trip burns. The price file lists truck stops, not every station, so that fuel is priced at the **nearest listed station**. The response shows which one and how far away it is (`start_fill`).
-- Stations sit at their **city centre** (the price file has no coordinates), so detours are estimates, and the map shows each stop downtown rather than at the exit.
-- **597 station IDs appear more than once with different prices.** We use the mean. The typical gap between the listings is $0.09, so it rarely changes a plan.
+- Stations sit at their **city centre** (the price file has no coordinates), so detours are estimates, and the map shows each stop downtown rather than at the exit. When a state has several places with the same name, the real town in the US Census list is used. Where the lists cannot settle the name or pick the wrong place (27 towns and 1 station), the position is set by hand: the same-name place that best fits the highway in the station's own address.
+- **487 US station IDs are listed more than once with different prices**, and nothing in the file says which price is current. We use the mean. The typical gap between the listings is $0.10 (median).
 - The plan minimises **fuel cost only**. There is no cost per stop, so it may stop twice close together to buy a few cheaper gallons (Miami → Seattle buys 4 gallons at one stop).
 - The price file has only **8 stations in California**, all near the Mexican border. Routes along I-5 (for example Seattle → San Diego) get an error naming the gap.
 - The free OSRM server sets the speed of new trips and allows about 1 request per second. In production you'd self-host it (`OSRM_BASE_URL`).

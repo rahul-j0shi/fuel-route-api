@@ -4,7 +4,7 @@ import httpx
 import pytest
 import respx
 
-from routing.clients.osrm import fetch_route
+from routing.clients.osrm import decode_route, fetch_route
 from routing.engine.types import Place
 from routing.exceptions import (
     NoRouteError,
@@ -41,7 +41,7 @@ def test_converts_meters_to_miles_and_decodes_the_geometry(
         return_value=httpx.Response(200, json=chicago_indianapolis)
     )
 
-    route = fetch_route(CHICAGO, INDIANAPOLIS)
+    route = decode_route(fetch_route(CHICAGO, INDIANAPOLIS))
 
     assert route.distance_miles == pytest.approx(180.0, abs=0.1)
     assert route.points.shape[1] == 2
@@ -95,7 +95,7 @@ def test_broken_upstream_responses_raise_upstream_error(response: httpx.Response
     respx.get(url__startswith=OSRM_ROUTE_URL).mock(return_value=response)
 
     with pytest.raises(RoutingUpstreamError):
-        fetch_route(CHICAGO, INDIANAPOLIS)
+        decode_route(fetch_route(CHICAGO, INDIANAPOLIS))
 
 
 @respx.mock

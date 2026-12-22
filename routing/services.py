@@ -16,7 +16,7 @@ import shapely
 from django.conf import settings
 from django.core.cache import cache
 
-from routing.clients.osrm import fetch_route
+from routing.clients.osrm import decode_route, fetch_route
 from routing.engine.corridor import find_corridor_stations, find_start_fill
 from routing.engine.fuel_optimizer import optimize_fuel_stops
 from routing.engine.geo import haversine_miles
@@ -118,7 +118,10 @@ def _compute_plan(
 ) -> RoutePlan:
     """Make the one routing call, find nearby stations and pick the cheapest stops."""
     with timer.stage("routing"):
-        route = fetch_route(start, finish)
+        osrm_answer = fetch_route(start, finish)
+
+    with timer.stage("decode"):
+        route = decode_route(osrm_answer)
 
     with timer.stage("corridor"):
         candidates = [find_start_fill(table, start), *find_corridor_stations(route, table)]

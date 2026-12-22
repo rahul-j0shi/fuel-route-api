@@ -15,6 +15,9 @@ from routing.engine.types import FuelStop, Place
 from routing.services import RoutePlan, plan_route
 
 CENTS = Decimal("0.01")
+# Enough digits that gallons x price gives the shown cost, to the cent.
+PRICE_DECIMALS = 5
+GALLON_DECIMALS = 3
 
 
 class PlaceOutputSerializer(serializers.Serializer):
@@ -66,10 +69,8 @@ class SummaryOutputSerializer(serializers.Serializer):
         help_text="Start fill plus every stop, in USD: all the fuel the trip burns"
     )
     number_of_stops = serializers.IntegerField()
-    gallons_start = serializers.FloatField()
     gallons_purchased = serializers.FloatField()
     gallons_burned = serializers.FloatField(help_text="Route miles plus detours, at 10 mpg")
-    gallons_end = serializers.FloatField()
 
 
 class MetaOutputSerializer(serializers.Serializer):
@@ -147,8 +148,10 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
         "start_fill": {
             "price_from_station": _station(start_fill),
             "price_from_station_miles": round(plan.start_fill_source_miles, 1),
-            "price_per_gallon_usd": round(start_fill.station.station.price_per_gallon_usd, 3),
-            "gallons_purchased": round(start_fill.gallons_purchased, 2),
+            "price_per_gallon_usd": round(
+                start_fill.station.station.price_per_gallon_usd, PRICE_DECIMALS
+            ),
+            "gallons_purchased": round(start_fill.gallons_purchased, GALLON_DECIMALS),
             "cost_usd": float(costs[0]),
         },
         "fuel_stops": [
@@ -157,8 +160,10 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
                 "station": _station(stop),
                 "route_mile": round(stop.station.route_mile, 1),
                 "detour_miles": round(stop.station.detour_miles, 1),
-                "price_per_gallon_usd": round(stop.station.station.price_per_gallon_usd, 3),
-                "gallons_purchased": round(stop.gallons_purchased, 2),
+                "price_per_gallon_usd": round(
+                    stop.station.station.price_per_gallon_usd, PRICE_DECIMALS
+                ),
+                "gallons_purchased": round(stop.gallons_purchased, GALLON_DECIMALS),
                 "cost_usd": float(cost),
             }
             for index, (stop, cost) in enumerate(zip(stops, costs[1:], strict=True), start=1)
@@ -166,10 +171,8 @@ def present_route_plan(plan: RoutePlan, map_url: str) -> dict[str, Any]:
         "summary": {
             "total_cost_usd": float(sum(costs, Decimal("0"))),
             "number_of_stops": len(stops),
-            "gallons_start": round(fuel.gallons_start, 2),
-            "gallons_purchased": round(fuel.gallons_purchased, 2),
-            "gallons_burned": round(fuel.gallons_burned, 2),
-            "gallons_end": round(fuel.gallons_end, 2),
+            "gallons_purchased": round(fuel.gallons_purchased, GALLON_DECIMALS),
+            "gallons_burned": round(fuel.gallons_burned, GALLON_DECIMALS),
         },
         "meta": {
             "cached": plan.cached,

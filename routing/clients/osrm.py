@@ -3,6 +3,8 @@
 Uses the free public OSRM server by default (no key). Set `OSRM_BASE_URL` to use your own.
 """
 
+from typing import Any
+
 import httpx
 import numpy as np
 import polyline
@@ -30,14 +32,14 @@ _client = httpx.Client(
 )
 
 
-def fetch_route(start: Place, finish: Place) -> Route:
-    """Return the driving route between two places.
+def fetch_route(start: Place, finish: Place) -> dict[str, Any]:
+    """Ask OSRM for the driving route. Pass the answer to `decode_route`.
 
     Raises:
         NoRouteError: OSRM found no road route between the places.
         RoutingRateLimitedError: OSRM asked us to slow down (HTTP 429).
         RoutingTimeoutError: OSRM did not answer in time.
-        RoutingUpstreamError: OSRM failed or sent a response we cannot read.
+        RoutingUpstreamError: OSRM failed or did not send JSON.
     """
     url = (
         f"{settings.OSRM_BASE_URL}/route/v1/driving/"
@@ -64,12 +66,17 @@ def fetch_route(start: Place, finish: Place) -> Route:
         raise NoRouteError(f"No road route found between {start.label} and {finish.label}.")
     if response.status_code != 200 or code != "Ok":
         raise RoutingUpstreamError(f"The routing service failed (HTTP {response.status_code}).")
-    return _parse_route(body)
+    return dict(body)
 
 
-def _parse_route(body: dict[str, object]) -> Route:
+def decode_route(body: dict[str, Any]) -> Route:
+    """Turn OSRM's answer into a route. Separate from the call, so each is timed on its own.
+
+    Raises:
+        RoutingUpstreamError: OSRM sent a response we cannot read.
+    """
     try:
-        best = body["routes"][0]  # type: ignore[index]
+        best = body["routes"][0]
         points = np.array(polyline.decode(best["geometry"]), dtype=np.float64)
         distance_miles = float(best["distance"]) / METERS_PER_MILE
     except (KeyError, IndexError, TypeError, ValueError, UnicodeEncodeError) as error:

@@ -64,6 +64,38 @@ def test_nasty_strings_never_crash_the_api(
     assert_well_formed(client.get(ROUTE_URL, {"start": "Dallas, TX", "finish": nasty}))
 
 
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Where is the toilet?",
+        "2 beers please",
+        "home",
+        "my current location",
+        "the cheapest gas station near me",
+        "Paris, France",
+        "Texas",
+        "TX",
+        "USA",
+        "United States",
+        "75201",
+        "Dallas, TX to Houston, TX",
+        "null",
+        "undefined",
+        "{{start}}",
+        "0",
+    ],
+)
+def test_requests_that_are_not_a_place_get_help_and_never_a_plan(
+    client: Client, stations: None, osrm: respx.MockRouter, request_text: str
+) -> None:
+    response = client.get(ROUTE_URL, {"start": request_text, "finish": "Dallas, TX"})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "Try 'City, ST'" in detail or "Add a state" in detail  # Home, PA is a real town
+    assert not osrm.calls  # a bad place must not cost a routing call
+
+
 @settings(
     max_examples=150, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )

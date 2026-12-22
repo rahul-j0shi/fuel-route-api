@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 PROBLEM_CONTENT_TYPE = "application/problem+json"
+# Each error type links to its row in the README error table.
 PROBLEM_TYPE_BASE = "https://github.com/rahul-j0shi/fuel-route-api#errors"
 
 
@@ -119,7 +120,7 @@ def problem_details_exception_handler(exc: Exception, context: dict[str, Any]) -
         }
     else:
         body = {
-            "type": f"{PROBLEM_TYPE_BASE}-http-{response.status_code}",
+            "type": "about:blank",  # RFC 9457: a plain HTTP error with nothing to add
             "title": response.status_text,
             "status": response.status_code,
             "detail": str(getattr(exc, "detail", exc)),
