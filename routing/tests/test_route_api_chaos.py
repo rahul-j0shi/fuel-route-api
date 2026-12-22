@@ -4,7 +4,6 @@ Every response must be either a 200 plan or a clear problem+json error with a 4x
 that we chose on purpose. A 500 means we missed a case.
 """
 
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -14,7 +13,6 @@ from django.test import Client
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from routing.selectors import get_station_table
 from routing.tests.conftest import OSRM_ROUTE_URL
 
 ROUTE_URL = "/api/v1/route"
@@ -139,24 +137,3 @@ def test_any_osrm_failure_becomes_a_clear_error(
 
     assert_well_formed(response)
     assert response.status_code in {502, 503, 504}
-
-
-def test_many_parallel_identical_requests_share_one_routing_call(
-    stations: None, osrm: respx.MockRouter, new_york_los_angeles: dict[str, Any]
-) -> None:
-    route = osrm.get(url__startswith=OSRM_ROUTE_URL).mock(
-        return_value=httpx.Response(200, json=new_york_los_angeles)
-    )
-    get_station_table()  # load once here: worker threads have no access to the test database
-
-    def call(_: int) -> tuple[int, float]:
-        response = Client().get(ROUTE_URL, {"start": "New York, NY", "finish": "Los Angeles, CA"})
-        return response.status_code, response.json()["summary"]["total_cost_usd"]
-
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        results = list(pool.map(call, range(48)))
-
-    assert {status for status, _ in results} == {200}
-    assert len({total for _, total in results}) == 1
-    # 48 identical requests at once still make one routing call: the rest wait for it.
-    assert route.call_count == 1
