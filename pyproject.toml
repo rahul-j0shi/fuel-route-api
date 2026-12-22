@@ -17,7 +17,7 @@ dependencies = [
     "whitenoise>=6.12.0",
     "redis>=8.2.1",
     "psycopg[binary]>=3.3.10",
-    "orjson>=3.13.0",
+    "polyline>=2.0.5",
 ]
 
 [dependency-groups]
@@ -29,7 +29,6 @@ dev = [
     "hypothesis>=6.177.1",
     "respx>=0.23.1",
     "pyshp>=3.2.0",
-    "polyline>=2.0.5",
 ]
 
 [tool.uv]

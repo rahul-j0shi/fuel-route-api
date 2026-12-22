@@ -57,25 +57,3 @@ def miles_to_chord(miles: float) -> float:
 
 def chord_to_miles(chord: FloatArray) -> FloatArray:
     return 2 * EARTH_RADIUS_MILES * np.arcsin(np.clip(chord / 2, 0.0, 1.0))
-
-
-def decode_polyline(encoded: str, precision: int = 5) -> FloatArray:
-    """Decode a Google encoded polyline into an (N, 2) array of (lat, lon).
-
-    Same result as the `polyline` package, but vectorised with NumPy: about 6x faster on a
-    35,000-point coast-to-coast route. Each character carries 5 bits of a number; a
-    character below 32 ends the number. Numbers alternate lat, lon, as deltas.
-    """
-    if not encoded:
-        return np.empty((0, 2), dtype=np.float64)
-    chunks = np.frombuffer(encoded.encode("ascii"), dtype=np.uint8).astype(np.int64) - 63
-    is_last = chunks < 32
-    starts = np.flatnonzero(np.concatenate(([True], is_last[:-1])))
-    number_of_each = np.cumsum(np.concatenate(([0], is_last[:-1].astype(np.int64))))
-    bit_shift = 5 * (np.arange(chunks.size) - starts[number_of_each])
-    values = np.add.reduceat((chunks & 31) << bit_shift, starts)
-    deltas = np.where(values & 1, ~(values >> 1), values >> 1)
-    if deltas.size % 2:
-        raise ValueError("Encoded polyline has an odd number of values.")
-    points: FloatArray = np.cumsum(deltas.reshape(-1, 2), axis=0) / 10.0**precision
-    return points

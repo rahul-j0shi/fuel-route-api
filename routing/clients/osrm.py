@@ -3,13 +3,12 @@
 Uses the free public OSRM server by default (no key). Set `OSRM_BASE_URL` to use your own.
 """
 
-import contextlib
-
 import httpx
+import numpy as np
+import polyline
 from django.conf import settings
 
 from routing.constants import METERS_PER_MILE
-from routing.engine.geo import decode_polyline
 from routing.engine.types import Place, Route
 from routing.exceptions import (
     NoRouteError,
@@ -71,20 +70,10 @@ def fetch_route(start: Place, finish: Place) -> Route:
 def _parse_route(body: dict[str, object]) -> Route:
     try:
         best = body["routes"][0]  # type: ignore[index]
-        points = decode_polyline(best["geometry"])
+        points = np.array(polyline.decode(best["geometry"]), dtype=np.float64)
         distance_miles = float(best["distance"]) / METERS_PER_MILE
     except (KeyError, IndexError, TypeError, ValueError, UnicodeEncodeError) as error:
         raise RoutingUpstreamError("The routing service sent a response we cannot read.") from error
     if points.ndim != 2 or len(points) < 2 or distance_miles <= 0:
         raise RoutingUpstreamError("The routing service sent an empty route.")
     return Route(distance_miles=distance_miles, points=points)
-
-
-def warm_connection() -> None:
-    """Open the pooled connection to OSRM at startup (TCP + TLS, about 0.6 s).
-
-    Sends a HEAD request, not a routing call, so the first real route skips the handshake.
-    Any error is ignored: the first request will simply connect itself.
-    """
-    with contextlib.suppress(httpx.HTTPError):
-        _client.head(f"{settings.OSRM_BASE_URL}/", timeout=3.0)

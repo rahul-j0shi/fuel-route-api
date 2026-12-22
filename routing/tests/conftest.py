@@ -5,7 +5,6 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 import respx
 from django.core.cache import cache
@@ -50,5 +49,4 @@ def chicago_indianapolis() -> dict[str, Any]:
 def osrm() -> Iterator[respx.MockRouter]:
     """Replace OSRM with a mock. Unmocked calls fail the test."""
     with respx.mock(assert_all_called=False) as router:
-        router.head("https://router.project-osrm.org/").mock(return_value=httpx.Response(400))
         yield router
